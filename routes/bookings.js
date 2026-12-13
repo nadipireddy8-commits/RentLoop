@@ -324,7 +324,10 @@ router.post("/", auth, wrap(async (req, res) => {
           },
 
           order_meta: {
-            return_url: `${appUrl}/payment-return.html`
+            return_url:
+              `${appUrl}/payment-return.html?order_id={order_id}`,
+            notify_url:
+              `${appUrl}/api/bookings/webhook`
           },
 
           order_note: `RentLoop booking RL-${rental.id}`
@@ -346,13 +349,11 @@ router.post("/", auth, wrap(async (req, res) => {
       );
     }
 
-    // Existing database columns are retained.
-    // They store Cashfree order/payment IDs for new bookings.
     await rental.update({
       razorpayOrderId: cashfreeOrderId
     });
 
-    res.status(201).json({
+    return res.status(201).json({
       rentalId: rental.id,
       orderId: cashfreeOrderId,
       paymentSessionId: payload.payment_session_id,
@@ -583,8 +584,7 @@ async function confirmPayment(orderId) {
   return result.rental;
 }
 
-// Cancel a pending/unpaid booking (customer-initiated, e.g. after checkout failure)
-// Verifies with Cashfree that no payment has succeeded before cancelling.
+// Cancel a pending/unpaid booking
 router.post("/:id/cancel", auth, wrap(async (req, res) => {
   const rental = await Rental.findByPk(req.params.id);
 
@@ -597,20 +597,28 @@ router.post("/:id/cancel", auth, wrap(async (req, res) => {
   }
 
   if (rental.paymentStatus === "paid") {
-    throw new HttpError(400, "Cannot cancel a booking that has already been paid");
+    throw new HttpError(
+      400,
+      "Cannot cancel a booking that has already been paid"
+    );
   }
 
-  if (rental.status !== "pending" && rental.status !== "reserved") {
+  if (
+    rental.status !== "pending" &&
+    rental.status !== "reserved"
+  ) {
     throw new HttpError(
       400,
       "Only pending or reserved bookings can be cancelled"
     );
   }
 
-  // If a Cashfree order exists, verify payment has not succeeded before cancelling
   if (rental.razorpayOrderId) {
     try {
-      const order = await getCashfreeOrder(rental.razorpayOrderId);
+      const order = await getCashfreeOrder(
+        rental.razorpayOrderId
+      );
+
       if (order.order_status === "PAID") {
         throw new HttpError(
           400,
@@ -621,7 +629,7 @@ router.post("/:id/cancel", auth, wrap(async (req, res) => {
       if (e instanceof HttpError) {
         throw e;
       }
-      // Cashfree unreachable: log and still allow cancel for abandoned bookings
+
       console.error(
         "Cashfree verification skipped during cancel:",
         e.message
@@ -684,7 +692,7 @@ async function webhook(req, res) {
       req.headers["x-webhook-timestamp"];
 
     const secret =
-      process.env.CASHFREE_SECRET_KEY;
+      process.env.CASHFREE_WEBHOOK_SECRET;
 
     if (
       !signature ||
@@ -721,11 +729,12 @@ async function webhook(req, res) {
         event.type === "PAYMENT_FAILED_WEBHOOK" ||
         event.type === "PAYMENT_CANCELLED_WEBHOOK"
       ) {
-        // Payment failed or was cancelled: release the pending booking
         const rental = await Rental.findOne({
           where: {
             razorpayOrderId: orderId,
-            status: { [Op.in]: ["pending", "reserved"] },
+            status: {
+              [Op.in]: ["pending", "reserved"]
+            },
             paymentStatus: "unpaid"
           }
         });
@@ -735,6 +744,7 @@ async function webhook(req, res) {
             status: "cancelled",
             paymentStatus: "unpaid"
           });
+
           console.log(
             `[webhook] Booking RL-${rental.id} cancelled due to ${event.type}`
           );
@@ -770,21 +780,21 @@ const safeEqual = (a, b) => {
 // Customer booking history
 router.get("/mine", auth, wrap(async (req, res) => {
   const rows = await Rental.findAll({
-   where: {
-  UserId: req.user.id,
-  status: {
-    [Op.in]: [
-      "pending",
-      "reserved",
-      "active",
-      "returned",
-      "closed",
-      "refund_due",
-      "cancelled",
-      "expired"
-    ]
-  }
-},
+    where: {
+      UserId: req.user.id,
+      status: {
+        [Op.in]: [
+          "pending",
+          "reserved",
+          "active",
+          "returned",
+          "closed",
+          "refund_due",
+          "cancelled",
+          "expired"
+        ]
+      }
+    },
 
     order: [["createdAt", "DESC"]],
 

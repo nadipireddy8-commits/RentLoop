@@ -9,15 +9,13 @@ const paymentDetails = document.getElementById("paymentDetails");
 const paymentActions = document.getElementById("paymentActions");
 
 const params = new URLSearchParams(window.location.search);
-let orderId = params.get("order_id");
 
-// Fall back to the Cashfree order ID stored before checkout was launched
-if (!orderId) {
-  orderId = localStorage.getItem("cf_order_id");
-  if (orderId) {
-    localStorage.removeItem("cf_order_id");
-  }
-}
+const queryOrderId = params.get("order_id");
+const storedOrderId = localStorage.getItem("cf_order_id");
+
+// Prefer Cashfree's order ID from the URL.
+// Use localStorage as a fallback.
+const orderId = queryOrderId || storedOrderId || null;
 
 
 /* =========================================
@@ -25,11 +23,9 @@ if (!orderId) {
 ========================================= */
 
 function showStatus(icon, title, message) {
-
     paymentIcon.textContent = icon;
     paymentTitle.textContent = title;
     paymentMessage.textContent = message;
-
 }
 
 
@@ -38,12 +34,21 @@ function showStatus(icon, title, message) {
 ========================================= */
 
 function showBookingDetails(data) {
-
     paymentDetails.style.display = "block";
 
     paymentDetails.textContent =
         `Booking ID: RL-${data.rentalId}`;
+}
 
+
+/* =========================================
+   CLEAR VERIFIED ORDER ID
+========================================= */
+
+function clearStoredOrderId() {
+    if (localStorage.getItem("cf_order_id") === orderId) {
+        localStorage.removeItem("cf_order_id");
+    }
 }
 
 
@@ -90,7 +95,6 @@ function showActions(showRetry = false) {
     if (retryButton) {
         retryButton.addEventListener("click", verifyPayment);
     }
-
 }
 
 
@@ -100,23 +104,21 @@ function showActions(showRetry = false) {
 
 async function verifyPayment() {
 
-    // Check whether order ID exists
     if (!orderId) {
 
         showStatus(
             "❌",
             "Invalid payment request",
-            "We could not find the Cashfree order ID. Please check My Rentals or contact RentLoop."
+            "We could not find the Cashfree order ID. Please open My Rentals to check your booking."
         );
 
         showActions();
 
         return;
-
     }
 
 
-    // Check login session
+    // Login validation
     if (!localStorage.getItem("token")) {
 
         showStatus(
@@ -134,14 +136,21 @@ async function verifyPayment() {
             >
                 Login to continue
             </a>
+
+            <a
+                href="/rentals.html"
+                class="btn g full"
+                style="margin-top:12px"
+            >
+                Go to My Rentals
+            </a>
         `;
 
         return;
-
     }
 
 
-    // Show loading status
+    // Loading status
     showStatus(
         "⏳",
         "Verifying your payment...",
@@ -149,13 +158,11 @@ async function verifyPayment() {
     );
 
     paymentDetails.style.display = "none";
-
     paymentActions.innerHTML = "";
 
 
     try {
 
-        // Ask backend to verify payment with Cashfree
         const result = await api(
             "/api/bookings/verify",
             {
@@ -168,11 +175,13 @@ async function verifyPayment() {
         );
 
 
-        // Payment successfully verified
+        // Successful payment
         if (
             result.paymentStatus === "paid" &&
             result.status === "active"
         ) {
+
+            clearStoredOrderId();
 
             showStatus(
                 "✅",
@@ -185,15 +194,16 @@ async function verifyPayment() {
             showActions();
 
             return;
-
         }
 
 
-        // Payment received but booking needs refund
+        // Payment received but booking requires refund
         if (
             result.paymentStatus === "paid" &&
             result.status === "refund_due"
         ) {
+
+            clearStoredOrderId();
 
             showStatus(
                 "⚠️",
@@ -206,11 +216,10 @@ async function verifyPayment() {
             showActions();
 
             return;
-
         }
 
 
-        // Payment is not yet confirmed
+        // Payment still pending
         showStatus(
             "⏳",
             "Payment confirmation pending",
@@ -221,21 +230,22 @@ async function verifyPayment() {
 
         showActions(true);
 
-
     } catch (error) {
 
-        console.error("Payment verification error:", error);
+        console.error(
+            "Payment verification error:",
+            error
+        );
 
         showStatus(
             "⚠️",
             "Unable to verify payment",
-            error.message || "We could not verify your payment right now. Please try again."
+            error.message ||
+            "We could not verify your payment right now. Please try again."
         );
 
         showActions(true);
-
     }
-
 }
 
 
@@ -243,8 +253,7 @@ async function verifyPayment() {
    START VERIFICATION
 ========================================= */
 
-document.addEventListener("DOMContentLoaded", () => {
-
-    verifyPayment();
-
-});
+document.addEventListener(
+    "DOMContentLoaded",
+    verifyPayment
+);
