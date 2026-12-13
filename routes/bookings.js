@@ -324,8 +324,7 @@ router.post("/", auth, wrap(async (req, res) => {
           },
 
           order_meta: {
-            return_url:
-              `${appUrl}/payment-return.html?order_id={order_id}`
+            return_url: `${appUrl}/payment-return.html`
           },
 
           order_note: `RentLoop booking RL-${rental.id}`
@@ -584,6 +583,63 @@ async function confirmPayment(orderId) {
   return result.rental;
 }
 
+// Cancel a pending/unpaid booking (customer-initiated, e.g. after checkout failure)
+// Verifies with Cashfree that no payment has succeeded before cancelling.
+router.post("/:id/cancel", auth, wrap(async (req, res) => {
+  const rental = await Rental.findByPk(req.params.id);
+
+  if (!rental) {
+    throw new HttpError(404, "Booking not found");
+  }
+
+  if (rental.UserId !== req.user.id) {
+    throw new HttpError(403, "This booking is not yours");
+  }
+
+  if (rental.paymentStatus === "paid") {
+    throw new HttpError(400, "Cannot cancel a booking that has already been paid");
+  }
+
+  if (rental.status !== "pending" && rental.status !== "reserved") {
+    throw new HttpError(
+      400,
+      "Only pending or reserved bookings can be cancelled"
+    );
+  }
+
+  // If a Cashfree order exists, verify payment has not succeeded before cancelling
+  if (rental.razorpayOrderId) {
+    try {
+      const order = await getCashfreeOrder(rental.razorpayOrderId);
+      if (order.order_status === "PAID") {
+        throw new HttpError(
+          400,
+          "Payment has already been received for this booking"
+        );
+      }
+    } catch (e) {
+      if (e instanceof HttpError) {
+        throw e;
+      }
+      // Cashfree unreachable: log and still allow cancel for abandoned bookings
+      console.error(
+        "Cashfree verification skipped during cancel:",
+        e.message
+      );
+    }
+  }
+
+  await rental.update({
+    status: "cancelled",
+    paymentStatus: "unpaid"
+  });
+
+  res.json({
+    message: "Booking cancelled",
+    rentalId: rental.id
+  });
+}));
+
 // Verify Cashfree order after customer returns from checkout
 router.post("/verify", auth, wrap(async (req, res) => {
   const orderId = String(req.body.order_id || "");
@@ -658,11 +714,32 @@ async function webhook(req, res) {
       event?.data?.order?.order_id ||
       event?.data?.order_id;
 
-    if (
-      event.type === "PAYMENT_SUCCESS_WEBHOOK" &&
-      orderId
-    ) {
-      await confirmPayment(orderId);
+    if (orderId) {
+      if (event.type === "PAYMENT_SUCCESS_WEBHOOK") {
+        await confirmPayment(orderId);
+      } else if (
+        event.type === "PAYMENT_FAILED_WEBHOOK" ||
+        event.type === "PAYMENT_CANCELLED_WEBHOOK"
+      ) {
+        // Payment failed or was cancelled: release the pending booking
+        const rental = await Rental.findOne({
+          where: {
+            razorpayOrderId: orderId,
+            status: { [Op.in]: ["pending", "reserved"] },
+            paymentStatus: "unpaid"
+          }
+        });
+
+        if (rental) {
+          await rental.update({
+            status: "cancelled",
+            paymentStatus: "unpaid"
+          });
+          console.log(
+            `[webhook] Booking RL-${rental.id} cancelled due to ${event.type}`
+          );
+        }
+      }
     }
 
     return res.json({

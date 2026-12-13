@@ -929,7 +929,7 @@ async function pay() {
 
     try {
 
-        const booking = await api(
+        const bookingResult = await api(
             "/api/bookings",
             {
 
@@ -951,6 +951,8 @@ async function pay() {
 
             }
         );
+
+        booking = bookingResult;
 
 
         // COD flow - unchanged
@@ -989,7 +991,7 @@ async function pay() {
 
 
         // Open Cashfree checkout
-        await cashfree.checkout({
+        const checkoutResult = await cashfree.checkout({
 
             paymentSessionId: booking.paymentSessionId,
 
@@ -997,8 +999,37 @@ async function pay() {
 
         });
 
+        // Cashfree SDK resolves with {error: ...} instead of rejecting on some failures
+        if (checkoutResult && checkoutResult.error) {
+
+            throw new Error(
+                checkoutResult.error.message ||
+                "Cashfree checkout failed. Please try again."
+            );
+
+        }
+
+        // If checkout resolved without redirecting, it did not launch
+        throw new Error(
+            "Cashfree checkout did not open. Please try again."
+        );
 
     } catch (e) {
+
+        // Safe cleanup: cancel the pending booking if checkout did not proceed
+        if (booking && booking.rentalId) {
+            try {
+                await api(
+                    "/api/bookings/" + booking.rentalId + "/cancel",
+                    { method: "POST" }
+                );
+            } catch (cancelErr) {
+                console.error(
+                    "Failed to cancel pending booking:",
+                    cancelErr.message
+                );
+            }
+        }
 
         console.error("Cashfree payment error:", e);
 
