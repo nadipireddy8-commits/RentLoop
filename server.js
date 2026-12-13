@@ -37,11 +37,18 @@ app.use(helmet({
         "https://accounts.google.com",
         "https://sdk.cashfree.com"
       ],
+      formAction: [
+  "'self'",
+  "https://api.cashfree.com",
+  "https://sandbox.cashfree.com"
+],
       connectSrc: [
         "'self'",
         "https://accounts.google.com",
         "https://api.cashfree.com",
-        "https://sandbox.cashfree.com"
+        "https://sandbox.cashfree.com",
+        "https://sdk.cashfree.com"
+
       ],
       imgSrc: ["'self'", "data:", "https:"],
       styleSrc: [
