@@ -1,3 +1,4 @@
+
 // My Rentals: booking history, payment status and reviews
 
 if (!localStorage.getItem("token")) {
@@ -16,23 +17,29 @@ if (qp.get("cod")) {
   $("#ok").style.display = "block";
 }
 
+// Booking status labels
 const LABEL = {
+  pending: ["Payment pending", "w"],
   reserved: ["Requested - we will call you", "w"],
   active: ["Active", "b"],
   returned: ["Returned - being checked", "w"],
   closed: ["Completed", "b"],
-  refund_due: ["Refund in progress", "r"]
+  refund_due: ["Refund in progress", "r"],
+  cancelled: ["Cancelled", "r"],
+  expired: ["Payment expired", "r"]
 };
 
+// Render individual rental card
 function rentalCard(r) {
   const [statusText, statusClass] = LABEL[r.status] || [r.status, ""];
   const p = r.Product || {};
 
-  const reviewSection = !r.Review &&
-    !["refund_due", "reserved"].includes(r.status)
+  // Allow reviews only for completed rentals
+  const reviewSection = !r.Review && r.status === "closed"
     ? `
       <div class="rental-review">
         <h4>How was your rental experience?</h4>
+
         <select data-rate="${r.id}" data-p="${p.id}">
           <option value="">Rate this item</option>
           ${[5, 4, 3, 2, 1].map(n =>
@@ -45,6 +52,7 @@ function rentalCard(r) {
           placeholder="Write a short review (optional)"
           aria-label="Write a review"
         >
+
         <small>Select a rating to submit your review.</small>
       </div>
     `
@@ -59,7 +67,9 @@ function rentalCard(r) {
 
   return `
     <article class="box rental-card">
+
       <div class="rental-card-main">
+
         <img
           class="rental-image"
           src="${esc(img(p))}"
@@ -67,17 +77,24 @@ function rentalCard(r) {
         >
 
         <div class="rental-details">
+
           <div class="rental-title-row">
             <h3>${esc(p.title || "Rental item")}</h3>
             <span class="tag ${statusClass}">${esc(statusText)}</span>
           </div>
 
-          <p class="rental-booking-id">Booking ID: RL-${esc(r.id)}</p>
+          <p class="rental-booking-id">
+            Booking ID: RL-${esc(r.id)}
+          </p>
 
           <div class="rental-info-grid">
+
             <div class="rental-info">
               <span>Rental duration</span>
-              <strong>${esc(String(r.units))} ${esc(unitName(r.unitType, r.units))}</strong>
+              <strong>
+                ${esc(String(r.units))}
+                ${esc(unitName(r.unitType, r.units))}
+              </strong>
             </div>
 
             <div class="rental-info">
@@ -92,11 +109,22 @@ function rentalCard(r) {
 
             <div class="rental-info">
               <span>Payment</span>
-              <strong>${r.paymentStatus === "paid" ? "Paid" : "Cash on handover"}</strong>
+
+              <strong>
+                ${
+                  r.paymentStatus === "paid"
+                    ? "Paid"
+                    : r.paymentMethod === "cod"
+                      ? "Cash on handover"
+                      : "Payment pending"
+                }
+              </strong>
             </div>
+
           </div>
 
           <div class="rental-price-details">
+
             <div>
               <span>Rental amount</span>
               <strong>${money(r.total)}</strong>
@@ -106,19 +134,26 @@ function rentalCard(r) {
               <span>Refundable deposit</span>
               <strong>${money(r.deposit)}</strong>
             </div>
+
           </div>
 
-          ${r.depositRefunded
-            ? `<p class="refund-note">✓ Deposit refunded</p>`
-            : ""}
+          ${
+            r.depositRefunded
+              ? `<p class="refund-note">✓ Deposit refunded</p>`
+              : ""
+          }
+
         </div>
+
       </div>
 
       ${reviewSection}
+
     </article>
   `;
 }
 
+// Load customer's rentals
 async function load() {
   const list = $("#list");
 
@@ -129,21 +164,36 @@ async function load() {
       list.innerHTML = `
         <div class="rentals-empty">
           <div class="empty-icon">🛍️</div>
+
           <h3>No rentals yet</h3>
-          <p>You haven't booked any items. Explore our collection and find something you need.</p>
+
+          <p>
+            You haven't booked any items.
+            Explore our collection and find something you need.
+          </p>
+
           <a href="/" class="browse-btn">Explore Items</a>
         </div>
       `;
+
       return;
     }
 
     list.innerHTML = rows.map(rentalCard).join("");
+
   } catch (e) {
+
     list.innerHTML = `
       <div class="rentals-empty">
+
         <h3>Unable to load your rentals</h3>
+
         <p>${esc(e.message)}</p>
-        <button class="btn" id="retryRentals">Try Again</button>
+
+        <button class="btn" id="retryRentals">
+          Try Again
+        </button>
+
       </div>
     `;
 
@@ -151,8 +201,9 @@ async function load() {
   }
 }
 
-// Submit a review when the customer selects a rating.
+// Submit a review when the customer selects a rating
 document.addEventListener("change", async (e) => {
+
   const select = e.target.closest("[data-rate]");
 
   if (!select || !select.value) return;
@@ -160,23 +211,34 @@ document.addEventListener("change", async (e) => {
   select.disabled = true;
 
   try {
-    const commentInput = $(`[data-c="${select.dataset.rate}"]`);
 
-    await api(`/api/products/${select.dataset.p}/reviews`, {
-      method: "POST",
-      body: {
-        rentalId: select.dataset.rate,
-        rating: select.value,
-        comment: commentInput ? commentInput.value : ""
+    const commentInput =
+      $(`[data-c="${select.dataset.rate}"]`);
+
+    await api(
+      `/api/products/${select.dataset.p}/reviews`,
+      {
+        method: "POST",
+
+        body: {
+          rentalId: select.dataset.rate,
+          rating: select.value,
+          comment: commentInput ? commentInput.value : ""
+        }
       }
-    });
+    );
 
     toast("Thanks for your review!");
+
     await load();
+
   } catch (err) {
+
     toast(err.message);
+
     select.disabled = false;
   }
 });
 
+// Initial load
 load();

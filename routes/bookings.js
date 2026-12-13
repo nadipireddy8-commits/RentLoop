@@ -693,18 +693,21 @@ const safeEqual = (a, b) => {
 // Customer booking history
 router.get("/mine", auth, wrap(async (req, res) => {
   const rows = await Rental.findAll({
-    where: {
-      UserId: req.user.id,
-      status: {
-        [Op.in]: [
-          "reserved",
-          "active",
-          "returned",
-          "closed",
-          "refund_due"
-        ]
-      }
-    },
+   where: {
+  UserId: req.user.id,
+  status: {
+    [Op.in]: [
+      "pending",
+      "reserved",
+      "active",
+      "returned",
+      "closed",
+      "refund_due",
+      "cancelled",
+      "expired"
+    ]
+  }
+},
 
     order: [["createdAt", "DESC"]],
 
