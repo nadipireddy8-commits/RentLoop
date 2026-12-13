@@ -9,7 +9,15 @@ const paymentDetails = document.getElementById("paymentDetails");
 const paymentActions = document.getElementById("paymentActions");
 
 const params = new URLSearchParams(window.location.search);
-const orderId = params.get("order_id");
+let orderId = params.get("order_id");
+
+// Fall back to the Cashfree order ID stored before checkout was launched
+if (!orderId) {
+  orderId = localStorage.getItem("cf_order_id");
+  if (orderId) {
+    localStorage.removeItem("cf_order_id");
+  }
+}
 
 
 /* =========================================

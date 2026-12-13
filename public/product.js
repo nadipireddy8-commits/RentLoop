@@ -990,6 +990,10 @@ async function pay() {
         });
 
 
+                // Store Cashfree order ID before checkout, in case Cashfree
+        // does not append it to the return URL
+        localStorage.setItem("cf_order_id", booking.orderId);
+
         // Open Cashfree checkout
         const checkoutResult = await cashfree.checkout({
 
