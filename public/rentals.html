@@ -1,4 +1,230 @@
-<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>My rentals | RentLoop</title><link rel="stylesheet" href="style.css"></head><body>
-<div id="nav"></div><div class="wrap" style="padding-top:18px"><h2>My rentals</h2><div id="ok" class="msg success" style="display:none">✅ Payment successful! Your booking details were sent by WhatsApp/SMS.</div><div id="list"><div class="empty">Loading...</div></div></div>
-<script src="app.js"></script><script src="rentals.js"></script></body></html>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#6554d9">
+  <title>My Rentals | RentLoop</title>
+  <link rel="stylesheet" href="style.css">
+
+  <style>
+    .rentals-page {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 38px 22px 70px;
+    }
+
+    .rentals-heading {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 20px;
+      margin-bottom: 28px;
+    }
+
+    .rentals-heading h1 {
+      font-size: clamp(26px, 4vw, 36px);
+      margin: 0 0 7px;
+      color: #20213a;
+    }
+
+    .rentals-heading p {
+      margin: 0;
+      color: #77788d;
+      font-size: 14px;
+    }
+
+    .browse-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 12px 20px;
+      border-radius: 12px;
+      background: linear-gradient(110deg, #6554d9, #8c50d9);
+      color: white;
+      text-decoration: none;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .payment-success {
+      padding: 16px 18px;
+      margin-bottom: 24px;
+      border: 1px solid #a8e5c1;
+      border-radius: 13px;
+      background: #effcf4;
+      color: #187443;
+      font-weight: 500;
+    }
+
+    #list {
+      display: grid;
+      gap: 18px;
+    }
+
+    #list > .box {
+      padding: 22px;
+      border: 1px solid #eceaf5;
+      border-radius: 18px;
+      background: white;
+      box-shadow: 0 7px 25px rgba(42, 35, 90, .055);
+    }
+
+    #list .row {
+      gap: 18px;
+    }
+
+    #list .row img {
+      width: 120px;
+      height: 105px !important;
+      max-width: 120px !important;
+      border-radius: 13px !important;
+      object-fit: cover;
+      background: #f3f1fa;
+    }
+
+    #list .row > div {
+      min-width: 0;
+      flex: 1;
+    }
+
+    #list .row > div > b {
+      display: inline-block;
+      color: #25243d;
+      font-size: 17px;
+      margin: 3px 8px 8px 0;
+    }
+
+    #list .muted {
+      color: #77788d;
+      font-size: 13px;
+      line-height: 1.8;
+      overflow-wrap: anywhere;
+    }
+
+    #list .tag {
+      display: inline-block;
+      margin-bottom: 5px;
+      padding: 5px 10px;
+      border-radius: 20px;
+      font-size: 11px;
+      font-weight: 700;
+      background: #f0edff;
+      color: #6554d9;
+    }
+
+    #list .tag.b {
+      background: #e8f7ef;
+      color: #16804b;
+    }
+
+    #list .tag.w {
+      background: #fff5df;
+      color: #a36b08;
+    }
+
+    #list .tag.r {
+      background: #fff0f0;
+      color: #c34848;
+    }
+
+    #list select,
+    #list input {
+      max-width: 100%;
+      border: 1px solid #e2dfef;
+      border-radius: 10px;
+      padding: 11px 12px;
+      background: #fff;
+    }
+
+    #list select:focus,
+    #list input:focus {
+      outline: none;
+      border-color: #7564df;
+      box-shadow: 0 0 0 3px rgba(117, 100, 223, .1);
+    }
+
+    #list .stars {
+      margin-top: 12px;
+      color: #f2a900;
+    }
+
+    .rentals-empty {
+      padding: 55px 20px;
+      text-align: center;
+      border: 1px dashed #dcd8ee;
+      border-radius: 18px;
+      background: #faf9ff;
+      color: #77788d;
+    }
+
+    @media (max-width: 650px) {
+      .rentals-page {
+        padding: 26px 15px 50px;
+      }
+
+      .rentals-heading {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 15px;
+      }
+
+      .browse-btn {
+        width: 100%;
+      }
+
+      #list > .box {
+        padding: 16px;
+      }
+
+      #list .row {
+        align-items: flex-start !important;
+        flex-direction: column;
+        gap: 12px;
+      }
+
+      #list .row img {
+        width: 100%;
+        max-width: 100% !important;
+        height: 175px !important;
+      }
+
+      #list .row > div > b {
+        font-size: 16px;
+      }
+
+      #list select,
+      #list input {
+        width: 100% !important;
+        box-sizing: border-box;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <div id="nav"></div>
+
+  <main class="rentals-page">
+    <section class="rentals-heading">
+      <div>
+        <h1>My Rentals</h1>
+        <p>Track your bookings, rental dates and payment details.</p>
+      </div>
+
+      <a href="/" class="browse-btn">Browse More Items</a>
+    </section>
+
+    <div id="ok" class="payment-success" style="display:none">
+      Payment successful! Your booking details were sent by WhatsApp/SMS.
+    </div>
+
+    <section id="list">
+      <div class="rentals-empty">Loading your rentals...</div>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+  <script src="rentals.js"></script>
+</body>
+</html>

@@ -1,5 +1,322 @@
-<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Item | RentLoop</title><link rel="stylesheet" href="style.css"></head><body>
-<div id="nav"></div><div class="wrap" style="padding-top:18px"><div id="main"><div class="empty">Loading...</div></div></div>
-<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
-<script src="app.js"></script><script src="product.js"></script></body></html>
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+
+    <meta charset="UTF-8">
+
+    <meta
+        name="viewport"
+        content="width=device-width, initial-scale=1"
+    >
+
+    <meta
+        name="theme-color"
+        content="#6654d9"
+    >
+
+    <meta
+        name="description"
+        content="Explore product details, rental prices, availability and booking options on RentLoop."
+    >
+
+    <title>Product Details | RentLoop</title>
+
+    <link rel="stylesheet" href="style.css">
+
+    <style>
+
+        /* PRODUCT PAGE */
+
+        .product-page {
+            padding-top: 26px;
+            padding-bottom: 50px;
+        }
+
+        .breadcrumb {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 9px;
+            margin-bottom: 22px;
+            font-size: 13px;
+            color: #8991a5;
+        }
+
+        .breadcrumb a {
+            color: #6654d9;
+            font-weight: 650;
+        }
+
+        .product-loading {
+            min-height: 300px;
+            display: grid;
+            place-items: center;
+            text-align: center;
+            color: #75809a;
+            background: white;
+            border: 1px solid #e8eaf2;
+            border-radius: 20px;
+        }
+
+        .loading-icon {
+            font-size: 38px;
+            margin-bottom: 12px;
+        }
+
+        /* PRODUCT IMAGE */
+
+        .product-page .gallery {
+            overflow: hidden;
+            background: white;
+            padding: 12px;
+            border: 1px solid #e8eaf2;
+            border-radius: 20px;
+        }
+
+        .product-page .gallery #big {
+            width: 100%;
+            height: 390px;
+            object-fit: contain;
+            border-radius: 14px;
+            background: #f7f8fc;
+        }
+
+        .product-page .thumbs {
+            display: flex;
+            gap: 10px;
+            overflow-x: auto;
+            margin-top: 12px;
+        }
+
+        .product-page .thumbs img {
+            width: 70px;
+            height: 70px;
+            flex: 0 0 70px;
+            object-fit: cover;
+            border: 2px solid transparent;
+            border-radius: 12px;
+            cursor: pointer;
+        }
+
+        .product-page .thumbs img:hover {
+            border-color: #6654d9;
+        }
+
+        /* PRODUCT INFORMATION */
+
+        .product-page .product-info {
+            position: sticky;
+            top: 95px;
+        }
+
+        .product-page .product-info h1 {
+            font-size: clamp(23px, 3vw, 31px);
+            line-height: 1.25;
+            letter-spacing: -.7px;
+        }
+
+        .product-page .price {
+            font-size: 29px;
+            color: #6654d9;
+        }
+
+        .product-page .box {
+            margin-bottom: 16px;
+        }
+
+        .product-page .booking-box {
+            border: 1px solid #dcd6ff;
+            box-shadow: 0 10px 30px rgba(85, 70, 180, .07);
+        }
+
+        .product-page .booking-box h3 {
+            font-size: 20px;
+        }
+
+        .product-page .product-description {
+            line-height: 1.8;
+            color: #59627c;
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+        }
+
+        .product-page .payment-option {
+            display: flex;
+            align-items: flex-start;
+            gap: 9px;
+            flex: 1;
+            padding: 13px;
+            border: 1px solid #e8eaf2;
+            border-radius: 13px;
+            background: #fff;
+            cursor: pointer;
+        }
+
+        .product-page .payment-option:has(input:checked) {
+            border-color: #8879e9;
+            background: #f7f5ff;
+        }
+
+        .product-page .payment-option input {
+            width: 17px;
+            min-height: 17px;
+            margin-top: 3px;
+            flex: 0 0 17px;
+        }
+
+        .product-page .payment-option span {
+            font-size: 13px;
+        }
+
+        .product-page .booking-note {
+            padding: 12px;
+            border-radius: 12px;
+            background: #f4f2ff;
+            color: #6552cb;
+            font-size: 12px;
+            margin-top: 12px;
+        }
+
+        .product-page .review-item {
+            padding: 14px 0;
+            border-bottom: 1px solid #e8eaf2;
+        }
+
+        .product-page .review-item:last-child {
+            border-bottom: 0;
+        }
+
+        .product-page .contact-actions {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .product-page .contact-actions .btn {
+            flex: 1;
+        }
+
+        @media(max-width: 760px) {
+
+            .product-page {
+                padding-top: 15px;
+            }
+
+            .product-page .product-info {
+                position: static;
+            }
+
+            .product-page .gallery #big {
+                height: 290px;
+            }
+
+            .product-page .price {
+                font-size: 25px;
+            }
+
+        }
+
+        @media(max-width: 430px) {
+
+            .product-page .gallery #big {
+                height: 235px;
+            }
+
+            .product-page .gallery {
+                padding: 8px;
+            }
+
+            .product-page .contact-actions {
+                flex-direction: column;
+            }
+
+            .product-page .contact-actions .btn {
+                width: 100%;
+            }
+
+        }
+
+    </style>
+
+</head>
+
+
+<body>
+
+    <!-- SHARED NAVIGATION -->
+    <div id="nav"></div>
+
+
+    <!-- PRODUCT CONTENT -->
+    <main class="wrap product-page">
+
+        <div class="breadcrumb">
+
+            <a href="/">Home</a>
+
+            <span>›</span>
+
+            <span>Product details</span>
+
+        </div>
+
+
+        <!-- product.js loads the actual product here -->
+        <div id="main">
+
+            <div class="product-loading">
+
+                <div>
+
+                    <div class="loading-icon">
+                        🛍️
+                    </div>
+
+                    <h3>Finding your product...</h3>
+
+                    <p>
+                        Please wait while we load the details.
+                    </p>
+
+                </div>
+
+            </div>
+
+        </div>
+
+    </main>
+
+
+    <!-- FOOTER -->
+    <footer>
+
+        <b style="
+            font-size:20px;
+            background:linear-gradient(110deg,#465de0,#c34ac2);
+            -webkit-background-clip:text;
+            background-clip:text;
+            -webkit-text-fill-color:transparent;
+        ">
+            RentLoop
+        </b>
+
+        <p>Rent it. Use it. Loop it back.</p>
+
+        <p>© RentLoop. All rights reserved.</p>
+
+    </footer>
+
+
+    <!-- EXISTING PAYMENT INTEGRATION -->
+    <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+
+    <!-- SHARED FUNCTIONS -->
+    <script src="app.js"></script>
+
+    <!-- EXISTING PRODUCT AND BOOKING LOGIC -->
+    <script src="product.js"></script>
+
+</body>
+
+</html>

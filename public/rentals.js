@@ -1,28 +1,182 @@
-// My rentals: bookings, status, and rating
-if (!localStorage.getItem("token")) location.href = "/login.html?next=rentals.html";
+// My Rentals: booking history, payment status and reviews
+
+if (!localStorage.getItem("token")) {
+  location.href = "/login.html?next=rentals.html";
+}
+
 const qp = new URLSearchParams(location.search);
-if (qp.get("paid")) $("#ok").style.display = "block";
-if (qp.get("cod")) { $("#ok").textContent = "✅ Booking requested! We will call you shortly to confirm. Pay cash when you receive the item."; $("#ok").style.display = "block"; }
-const LABEL = { reserved: ["Requested - we will call you", "w"], active: ["Active", "b"], returned: ["Returned - being checked", "w"], closed: ["Completed", ""], refund_due: ["Refund in progress", "r"] };
+
+if (qp.get("paid")) {
+  $("#ok").style.display = "block";
+}
+
+if (qp.get("cod")) {
+  $("#ok").textContent =
+    "✅ Booking requested! We will call you shortly to confirm. Pay cash when you receive the item.";
+  $("#ok").style.display = "block";
+}
+
+const LABEL = {
+  reserved: ["Requested - we will call you", "w"],
+  active: ["Active", "b"],
+  returned: ["Returned - being checked", "w"],
+  closed: ["Completed", "b"],
+  refund_due: ["Refund in progress", "r"]
+};
+
+function rentalCard(r) {
+  const [statusText, statusClass] = LABEL[r.status] || [r.status, ""];
+  const p = r.Product || {};
+
+  const reviewSection = !r.Review &&
+    !["refund_due", "reserved"].includes(r.status)
+    ? `
+      <div class="rental-review">
+        <h4>How was your rental experience?</h4>
+        <select data-rate="${r.id}" data-p="${p.id}">
+          <option value="">Rate this item</option>
+          ${[5, 4, 3, 2, 1].map(n =>
+            `<option value="${n}">${"★".repeat(n)} (${n}/5)</option>`
+          ).join("")}
+        </select>
+
+        <input
+          data-c="${r.id}"
+          placeholder="Write a short review (optional)"
+          aria-label="Write a review"
+        >
+        <small>Select a rating to submit your review.</small>
+      </div>
+    `
+    : r.Review
+      ? `
+        <div class="rental-existing-review">
+          <span class="stars">${stars(r.Review.rating)}</span>
+          <span class="muted">Your rating</span>
+        </div>
+      `
+      : "";
+
+  return `
+    <article class="box rental-card">
+      <div class="rental-card-main">
+        <img
+          class="rental-image"
+          src="${esc(img(p))}"
+          alt="${esc(p.title || "Rental item")}"
+        >
+
+        <div class="rental-details">
+          <div class="rental-title-row">
+            <h3>${esc(p.title || "Rental item")}</h3>
+            <span class="tag ${statusClass}">${esc(statusText)}</span>
+          </div>
+
+          <p class="rental-booking-id">Booking ID: RL-${esc(r.id)}</p>
+
+          <div class="rental-info-grid">
+            <div class="rental-info">
+              <span>Rental duration</span>
+              <strong>${esc(String(r.units))} ${esc(unitName(r.unitType, r.units))}</strong>
+            </div>
+
+            <div class="rental-info">
+              <span>Start date</span>
+              <strong>${fmtDate(r.startDate)}</strong>
+            </div>
+
+            <div class="rental-info">
+              <span>Return date</span>
+              <strong>${fmtDate(r.endDate)}</strong>
+            </div>
+
+            <div class="rental-info">
+              <span>Payment</span>
+              <strong>${r.paymentStatus === "paid" ? "Paid" : "Cash on handover"}</strong>
+            </div>
+          </div>
+
+          <div class="rental-price-details">
+            <div>
+              <span>Rental amount</span>
+              <strong>${money(r.total)}</strong>
+            </div>
+
+            <div>
+              <span>Refundable deposit</span>
+              <strong>${money(r.deposit)}</strong>
+            </div>
+          </div>
+
+          ${r.depositRefunded
+            ? `<p class="refund-note">✓ Deposit refunded</p>`
+            : ""}
+        </div>
+      </div>
+
+      ${reviewSection}
+    </article>
+  `;
+}
 
 async function load() {
+  const list = $("#list");
+
   try {
     const rows = await api("/api/bookings/mine");
-    $("#list").innerHTML = rows.length ? rows.map((r) => {
-      const [txt, cls] = LABEL[r.status] || [r.status, ""], p = r.Product || {};
-      return `<div class="box"><div class="row" style="align-items:center"><img src="${esc(img(p))}" alt="" style="max-width:90px;border-radius:10px;height:70px;object-fit:cover;flex:none">
-        <div><b>${esc(p.title)}</b> <span class="tag ${cls}">${txt}</span><div class="muted">Booking RL-${r.id} · ${r.units} ${esc(unitName(r.unitType, r.units))}</div>
-        <div class="muted">${fmtDate(r.startDate)} → return by <b>${fmtDate(r.endDate)}</b> · ${r.paymentStatus === "paid" ? "Paid" : "Pay cash on handover:"} ${money(r.total)} (deposit ${money(r.deposit)}${r.depositRefunded ? ", refunded" : ""})</div></div></div>
-        ${!r.Review && !["refund_due", "reserved"].includes(r.status) ? `<div style="margin-top:10px"><select data-rate="${r.id}" data-p="${p.id}" style="width:auto"><option value="">Rate this item</option>${[5, 4, 3, 2, 1].map((n) => `<option value="${n}">${"★".repeat(n)}</option>`).join("")}</select>
-          <input data-c="${r.id}" placeholder="Write a short review (optional)" style="margin-top:6px"></div>` : r.Review ? `<div class="stars">${stars(r.Review.rating)} <span class="muted">your rating</span></div>` : ""}</div>`;
-    }).join("") : '<div class="empty">No rentals yet. <a href="/">Browse items</a></div>';
-  } catch (e) { $("#list").innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+
+    if (!Array.isArray(rows) || rows.length === 0) {
+      list.innerHTML = `
+        <div class="rentals-empty">
+          <div class="empty-icon">🛍️</div>
+          <h3>No rentals yet</h3>
+          <p>You haven't booked any items. Explore our collection and find something you need.</p>
+          <a href="/" class="browse-btn">Explore Items</a>
+        </div>
+      `;
+      return;
+    }
+
+    list.innerHTML = rows.map(rentalCard).join("");
+  } catch (e) {
+    list.innerHTML = `
+      <div class="rentals-empty">
+        <h3>Unable to load your rentals</h3>
+        <p>${esc(e.message)}</p>
+        <button class="btn" id="retryRentals">Try Again</button>
+      </div>
+    `;
+
+    $("#retryRentals")?.addEventListener("click", load);
+  }
 }
+
+// Submit a review when the customer selects a rating.
 document.addEventListener("change", async (e) => {
-  const s = e.target.closest("[data-rate]"); if (!s || !s.value) return;
+  const select = e.target.closest("[data-rate]");
+
+  if (!select || !select.value) return;
+
+  select.disabled = true;
+
   try {
-    await api(`/api/products/${s.dataset.p}/reviews`, { method: "POST", body: { rentalId: s.dataset.rate, rating: s.value, comment: $(`[data-c="${s.dataset.rate}"]`).value } });
-    toast("Thanks for your review!"); load();
-  } catch (err) { toast(err.message); }
+    const commentInput = $(`[data-c="${select.dataset.rate}"]`);
+
+    await api(`/api/products/${select.dataset.p}/reviews`, {
+      method: "POST",
+      body: {
+        rentalId: select.dataset.rate,
+        rating: select.value,
+        comment: commentInput ? commentInput.value : ""
+      }
+    });
+
+    toast("Thanks for your review!");
+    await load();
+  } catch (err) {
+    toast(err.message);
+    select.disabled = false;
+  }
 });
+
 load();

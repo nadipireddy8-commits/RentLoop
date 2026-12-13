@@ -1,7 +1,337 @@
-<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Login | RentLoop</title><link rel="stylesheet" href="style.css"></head><body>
-<div id="nav"></div><div class="wrap"><div class="box authbox"><h2 style="margin-top:0">Welcome back</h2><p class="muted">Login to rent, return and loop it back.</p>
-<div id="gbtn" style="display:flex;justify-content:center"></div><div class="or" id="or">or use email</div>
-<form id="form" novalidate><input type="email" id="email" placeholder="Email" autocomplete="email" required><div class="pw"><input type="password" id="password" placeholder="Password" autocomplete="current-password" required><button type="button" class="tg">Show</button></div><br><button class="btn full" id="go" type="submit">Login</button><div id="msg" class="msg" role="alert"></div></form>
-<p style="text-align:center">New here? <a href="/register.html">Create an account</a></p></div></div>
-<script src="https://accounts.google.com/gsi/client" async defer></script><script src="app.js"></script><script src="auth.js"></script></body></html>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#6554d9">
+  <title>Login | RentLoop</title>
+  <link rel="stylesheet" href="style.css">
+
+  <style>
+    body {
+      background: #f7f6fc;
+    }
+
+    .auth-page {
+      min-height: calc(100vh - 75px);
+      display: grid;
+      place-items: center;
+      padding: 35px 18px;
+      box-sizing: border-box;
+    }
+
+    .auth-layout {
+      width: 100%;
+      max-width: 950px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      overflow: hidden;
+      border-radius: 24px;
+      background: white;
+      box-shadow: 0 15px 55px rgba(46, 35, 105, .11);
+    }
+
+    .auth-visual {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      padding: 48px;
+      color: white;
+      background: linear-gradient(145deg, #5143bd, #7952d5 65%, #b44cbd);
+    }
+
+    .auth-visual .brand-label {
+      display: inline-block;
+      width: fit-content;
+      padding: 8px 13px;
+      border-radius: 30px;
+      background: rgba(255,255,255,.16);
+      font-size: 12px;
+      font-weight: 600;
+      margin-bottom: 25px;
+    }
+
+    .auth-visual h1 {
+      font-size: clamp(30px, 4vw, 42px);
+      line-height: 1.18;
+      margin: 0 0 17px;
+    }
+
+    .auth-visual p {
+      color: #eee9ff;
+      line-height: 1.8;
+      font-size: 14px;
+      margin: 0;
+    }
+
+    .auth-benefits {
+      display: grid;
+      gap: 15px;
+      margin-top: 32px;
+    }
+
+    .auth-benefits div {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      color: #fff;
+      font-size: 14px;
+    }
+
+    .auth-benefits span {
+      width: 27px;
+      height: 27px;
+      display: grid;
+      place-items: center;
+      border-radius: 50%;
+      background: rgba(255,255,255,.17);
+    }
+
+    .auth-form-side {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 45px 38px;
+    }
+
+    .auth-form-content {
+      width: 100%;
+      max-width: 360px;
+    }
+
+    .auth-form-content h2 {
+      margin: 0 0 8px;
+      font-size: 28px;
+      color: #25243d;
+    }
+
+    .auth-subtitle {
+      margin: 0 0 25px;
+      color: #858398;
+      font-size: 14px;
+      line-height: 1.6;
+    }
+
+    #gbtn {
+      min-height: 42px;
+      margin-bottom: 17px;
+    }
+
+    .or {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin: 15px 0;
+      color: #9997a9;
+      font-size: 12px;
+    }
+
+    .or::before,
+    .or::after {
+      content: "";
+      flex: 1;
+      height: 1px;
+      background: #eceaf2;
+    }
+
+    .auth-form label {
+      display: block;
+      margin: 15px 0 7px;
+      color: #45445c;
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .auth-form input {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 13px 14px;
+      border: 1px solid #e3e0ef;
+      border-radius: 10px;
+      background: #fff;
+      font: inherit;
+    }
+
+    .auth-form input:focus {
+      outline: none;
+      border-color: #7564df;
+      box-shadow: 0 0 0 3px rgba(117,100,223,.1);
+    }
+
+    .pw {
+      position: relative;
+      display: flex;
+    }
+
+    .pw input {
+      padding-right: 65px;
+    }
+
+    .pw .tg {
+      position: absolute;
+      right: 9px;
+      top: 50%;
+      transform: translateY(-50%);
+      padding: 6px 8px;
+      border: 0;
+      background: transparent;
+      color: #6554d9;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .auth-submit {
+      width: 100%;
+      margin-top: 15px;
+      padding: 14px;
+      border: 0;
+      border-radius: 11px;
+      background: linear-gradient(110deg, #6554d9, #8c50d9);
+      color: white;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .auth-submit:disabled {
+      opacity: .65;
+      cursor: not-allowed;
+    }
+
+    #msg {
+      margin-top: 12px;
+    }
+
+    .auth-bottom {
+      margin-top: 22px;
+      text-align: center;
+      font-size: 13px;
+      color: #77768b;
+    }
+
+    .auth-bottom a {
+      color: #6554d9;
+      font-weight: 700;
+      text-decoration: none;
+    }
+
+    @media (max-width: 720px) {
+      .auth-layout {
+        max-width: 460px;
+        grid-template-columns: 1fr;
+      }
+
+      .auth-visual {
+        padding: 30px 26px;
+      }
+
+      .auth-visual h1 {
+        font-size: 30px;
+      }
+
+      .auth-benefits {
+        grid-template-columns: 1fr;
+        gap: 10px;
+        margin-top: 22px;
+      }
+
+      .auth-form-side {
+        padding: 35px 25px;
+      }
+    }
+
+    @media (max-width: 400px) {
+      .auth-visual {
+        padding: 25px 20px;
+      }
+
+      .auth-form-side {
+        padding: 30px 20px;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <div id="nav"></div>
+
+  <main class="auth-page">
+    <div class="auth-layout">
+
+      <section class="auth-visual">
+        <span class="brand-label">WELCOME TO RENTLOOP</span>
+
+        <h1>Rent what you need. Save more.</h1>
+
+        <p>
+          Access useful products without buying everything.
+          Discover affordable rentals and make everyday life easier.
+        </p>
+
+        <div class="auth-benefits">
+          <div><span>✓</span> Affordable rental options</div>
+          <div><span>✓</span> Simple online booking</div>
+          <div><span>✓</span> Convenient rental tracking</div>
+        </div>
+      </section>
+
+      <section class="auth-form-side">
+        <div class="auth-form-content">
+
+          <h2>Welcome back!</h2>
+          <p class="auth-subtitle">
+            Login to continue exploring RentLoop.
+          </p>
+
+          <div id="gbtn" style="display:flex;justify-content:center"></div>
+
+          <div class="or" id="or">or continue with email</div>
+
+          <form id="form" class="auth-form" novalidate>
+
+            <label for="email">Email address</label>
+            <input
+              type="email"
+              id="email"
+              placeholder="Enter your email"
+              autocomplete="email"
+              required
+            >
+
+            <label for="password">Password</label>
+
+            <div class="pw">
+              <input
+                type="password"
+                id="password"
+                placeholder="Enter your password"
+                autocomplete="current-password"
+                required
+              >
+              <button type="button" class="tg">Show</button>
+            </div>
+
+            <button class="auth-submit" id="go" type="submit">
+              Login to your account →
+            </button>
+
+            <div id="msg" class="msg" role="alert"></div>
+          </form>
+
+          <p class="auth-bottom">
+            New to RentLoop?
+            <a href="/register.html">Create an account</a>
+          </p>
+
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <script src="app.js"></script>
+  <script src="auth.js"></script>
+</body>
+</html>

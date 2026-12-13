@@ -1,11 +1,831 @@
-<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>RentLoop - Rent it. Use it. Loop it back.</title><link rel="stylesheet" href="style.css"></head><body>
-<div id="nav"></div>
-<section class="hero"><div class="wrap"><h1>Rent it. Use it. Loop it back.</h1>
-<p>Rent clothes, gadgets and event items by the day, week or month. Pay with UPI, PhonePe, Google Pay or Paytm.</p>
-<div class="filters"><input id="q" placeholder="Search items..."><select id="cat"><option value="">All categories</option></select>
-<select id="city"><option value="">All locations</option></select>
-<select id="sort"><option value="">Newest</option><option value="rating">Top rated</option><option value="price_asc">Price: low to high</option><option value="price_desc">Price: high to low</option></select></div></div></section>
-<div class="wrap"><a class="box" href="/lend.html" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;background:#fff7ed;border-color:#fed7aa"><span><b>💰 Have a product to rent out?</b><br>Contact the owner and tell about your product. We review it and list it on the website.</span><span class="btn o">Rent my product</span></a><div id="grid" class="grid"></div><div id="more" class="empty hide"></div></div>
-<footer>© RentLoop · Reuse more, waste less</footer>
-<script src="app.js"></script><script src="home.js"></script></body></html>
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+
+    <meta
+        name="viewport"
+        content="width=device-width, initial-scale=1"
+    >
+
+    <meta
+        name="description"
+        content="RentLoop makes it easy to rent furniture, gadgets, appliances, clothes and more at affordable prices."
+    >
+
+    <meta name="theme-color" content="#6654d9">
+
+    <title>RentLoop | Rent it. Use it. Loop it back.</title>
+
+    <link rel="stylesheet" href="style.css">
+
+    <style>
+        /* HOME PAGE DESIGN */
+
+        .home-hero {
+            padding: 65px 0 45px;
+            background:
+                radial-gradient(circle at 85% 20%, #eadfff 0, transparent 32%),
+                radial-gradient(circle at 10% 80%, #e7eaff 0, transparent 35%),
+                linear-gradient(135deg, #ffffff, #f5f5ff);
+            overflow: hidden;
+        }
+
+        .hero-layout {
+            display: grid;
+            grid-template-columns: 1.2fr 0.8fr;
+            align-items: center;
+            gap: 35px;
+        }
+
+        .hero-copy h1 {
+            font-size: clamp(36px, 5vw, 61px);
+            line-height: 1.08;
+            letter-spacing: -2px;
+            font-weight: 900;
+            color: #202b4d;
+            margin: 12px 0 18px;
+        }
+
+        .hero-copy h1 span {
+            background: linear-gradient(110deg, #465de0, #7550d4, #c34ac2);
+            -webkit-background-clip: text;
+            background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .hero-copy p {
+            max-width: 560px;
+            font-size: 17px;
+            color: #75809a;
+            line-height: 1.7;
+        }
+
+        .hero-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            margin-top: 25px;
+        }
+
+        .hero-visual {
+            min-height: 300px;
+            border-radius: 30px;
+            background: linear-gradient(140deg, #465de0, #8a4ed0, #c34ac2);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            overflow: hidden;
+            box-shadow: 0 20px 45px rgba(91, 77, 190, 0.2);
+        }
+
+        .hero-visual::before,
+        .hero-visual::after {
+            content: "";
+            position: absolute;
+            border: 1px solid rgba(255,255,255,.22);
+            border-radius: 50%;
+        }
+
+        .hero-visual::before {
+            width: 280px;
+            height: 280px;
+        }
+
+        .hero-visual::after {
+            width: 390px;
+            height: 390px;
+        }
+
+        .hero-emoji {
+            position: relative;
+            z-index: 1;
+            font-size: clamp(100px, 15vw, 170px);
+            filter: drop-shadow(0 15px 12px rgba(0,0,0,.15));
+        }
+
+        .hero-note {
+            position: absolute;
+            z-index: 2;
+            background: white;
+            color: #34436f;
+            padding: 12px 16px;
+            border-radius: 14px;
+            box-shadow: 0 8px 25px rgba(0,0,0,.12);
+            font-size: 13px;
+            font-weight: 750;
+        }
+
+        .hero-note.one {
+            top: 24px;
+            left: 20px;
+        }
+
+        .hero-note.two {
+            right: 18px;
+            bottom: 24px;
+        }
+
+        .trust-strip {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 14px;
+            padding: 28px 0;
+        }
+
+        .trust-item {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 17px;
+            background: white;
+            border: 1px solid #e8eaf2;
+            border-radius: 16px;
+        }
+
+        .trust-icon {
+            width: 43px;
+            height: 43px;
+            display: grid;
+            place-items: center;
+            flex-shrink: 0;
+            border-radius: 13px;
+            background: #f0efff;
+            font-size: 21px;
+        }
+
+        .trust-item b {
+            display: block;
+            font-size: 13px;
+            color: #202b4d;
+        }
+
+        .trust-item small {
+            color: #8991a5;
+            font-size: 11px;
+        }
+
+        .home-section {
+            padding: 35px 0;
+        }
+
+        .section-heading {
+            display: flex;
+            justify-content: space-between;
+            align-items: end;
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+
+        .section-heading h2 {
+            font-size: clamp(23px, 3vw, 30px);
+            letter-spacing: -.7px;
+            margin: 0;
+            color: #202b4d;
+        }
+
+        .section-heading p {
+            margin: 5px 0 0;
+            color: #8991a5;
+            font-size: 14px;
+        }
+
+        .category-grid {
+            display: grid;
+            grid-template-columns: repeat(6, 1fr);
+            gap: 13px;
+        }
+
+        .category-card {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            min-height: 125px;
+            padding: 15px 8px;
+            background: white;
+            border: 1px solid #e8eaf2;
+            border-radius: 17px;
+            color: #34436f;
+            text-align: center;
+            transition: .2s;
+        }
+
+        .category-card:hover {
+            transform: translateY(-4px);
+            border-color: #c9c5fa;
+            box-shadow: 0 10px 25px rgba(36,46,91,.08);
+            color: #6654d9;
+        }
+
+        .category-card .icon {
+            width: 52px;
+            height: 52px;
+            display: grid;
+            place-items: center;
+            background: #f3f1ff;
+            border-radius: 16px;
+            font-size: 27px;
+        }
+
+        .category-card b {
+            font-size: 13px;
+        }
+
+        .search-panel {
+            padding: 18px;
+            background: white;
+            border: 1px solid #e8eaf2;
+            border-radius: 20px;
+            box-shadow: 0 8px 25px rgba(36,46,91,.06);
+            margin-top: 30px;
+        }
+
+        .search-title {
+            font-weight: 800;
+            margin: 0 0 12px;
+            color: #34436f;
+        }
+
+        .product-section {
+            padding: 35px 0 55px;
+        }
+
+        .product-section .filters {
+            margin: 0 0 20px;
+            max-width: none;
+        }
+
+        .lend-banner {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 25px;
+            padding: 30px;
+            margin: 35px 0;
+            border-radius: 22px;
+            background: linear-gradient(115deg, #eeeaff, #fff0fb);
+            border: 1px solid #e5dcff;
+        }
+
+        .lend-banner h2 {
+            margin: 0 0 8px;
+            font-size: 24px;
+            color: #34436f;
+        }
+
+        .lend-banner p {
+            margin: 0;
+            color: #75809a;
+            font-size: 14px;
+        }
+
+        .lend-banner .btn {
+            flex-shrink: 0;
+        }
+
+        .how-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 16px;
+        }
+
+        .how-card {
+            padding: 22px;
+            background: white;
+            border: 1px solid #e8eaf2;
+            border-radius: 17px;
+        }
+
+        .how-card .number {
+            width: 38px;
+            height: 38px;
+            display: grid;
+            place-items: center;
+            border-radius: 12px;
+            background: #efedff;
+            color: #6654d9;
+            font-weight: 850;
+            margin-bottom: 13px;
+        }
+
+        .how-card h3 {
+            font-size: 16px;
+            margin: 0 0 7px;
+        }
+
+        .how-card p {
+            color: #8991a5;
+            font-size: 13px;
+            margin: 0;
+        }
+
+        @media(max-width: 900px) {
+            .hero-layout {
+                grid-template-columns: 1fr 0.8fr;
+                gap: 20px;
+            }
+
+            .trust-strip {
+                grid-template-columns: repeat(2, 1fr);
+            }
+
+            .category-grid {
+                grid-template-columns: repeat(3, 1fr);
+            }
+        }
+
+        @media(max-width: 650px) {
+            .home-hero {
+                padding: 42px 0 30px;
+            }
+
+            .hero-layout {
+                grid-template-columns: 1fr;
+            }
+
+            .hero-copy {
+                text-align: center;
+            }
+
+            .hero-copy h1 {
+                font-size: 39px;
+                letter-spacing: -1.4px;
+            }
+
+            .hero-copy p {
+                font-size: 14px;
+            }
+
+            .hero-actions {
+                justify-content: center;
+            }
+
+            .hero-visual {
+                min-height: 210px;
+            }
+
+            .hero-emoji {
+                font-size: 105px;
+            }
+
+            .trust-strip {
+                gap: 9px;
+                padding: 18px 0;
+            }
+
+            .trust-item {
+                padding: 11px;
+                gap: 8px;
+            }
+
+            .trust-icon {
+                width: 35px;
+                height: 35px;
+                font-size: 17px;
+            }
+
+            .trust-item b {
+                font-size: 11px;
+            }
+
+            .trust-item small {
+                font-size: 10px;
+            }
+
+            .category-grid {
+                grid-template-columns: repeat(3, 1fr);
+                gap: 9px;
+            }
+
+            .category-card {
+                min-height: 105px;
+                padding: 10px 5px;
+            }
+
+            .category-card .icon {
+                width: 43px;
+                height: 43px;
+                font-size: 23px;
+            }
+
+            .section-heading {
+                align-items: flex-start;
+                flex-direction: column;
+            }
+
+            .lend-banner {
+                flex-direction: column;
+                align-items: flex-start;
+                padding: 22px;
+            }
+
+            .how-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        @media(max-width: 380px) {
+            .hero-copy h1 {
+                font-size: 33px;
+            }
+
+            .trust-item {
+                flex-direction: column;
+                align-items: flex-start;
+            }
+        }
+    </style>
+
+</head>
+
+<body>
+
+    <!-- NAVIGATION -->
+    <div id="nav"></div>
+
+
+    <!-- HERO SECTION -->
+    <section class="home-hero">
+
+        <div class="wrap hero-layout">
+
+            <div class="hero-copy">
+
+                <span class="eyebrow">
+                    ✨ Smart renting starts here
+                </span>
+
+                <h1>
+                    Get more.<br>
+                    Spend <span>less.</span><br>
+                    Rent smarter.
+                </h1>
+
+                <p>
+                    From everyday essentials to special occasions,
+                    find what you need without spending a fortune.
+                    Rent conveniently by the day, week or month.
+                </p>
+
+                <div class="hero-actions">
+
+                    <a href="#products" class="btn">
+                        Explore rentals →
+                    </a>
+
+                    <a href="/lend.html" class="btn o">
+                        List your item
+                    </a>
+
+                </div>
+
+            </div>
+
+
+            <div class="hero-visual">
+
+                <div class="hero-note one">
+                    💜 Affordable rentals
+                </div>
+
+                <div class="hero-emoji">
+                    🛍️
+                </div>
+
+                <div class="hero-note two">
+                    ✨ Rent. Enjoy. Return.
+                </div>
+
+            </div>
+
+        </div>
+
+    </section>
+
+
+    <main class="wrap">
+
+
+        <!-- TRUST HIGHLIGHTS -->
+        <section class="trust-strip">
+
+            <div class="trust-item">
+
+                <div class="trust-icon">🚚</div>
+
+                <div>
+                    <b>Convenient delivery</b>
+                    <small>Delivery options available</small>
+                </div>
+
+            </div>
+
+
+            <div class="trust-item">
+
+                <div class="trust-icon">🔒</div>
+
+                <div>
+                    <b>Secure payments</b>
+                    <small>Protected payment flow</small>
+                </div>
+
+            </div>
+
+
+            <div class="trust-item">
+
+                <div class="trust-icon">🛡️</div>
+
+                <div>
+                    <b>Quality checked</b>
+                    <small>Admin-reviewed listings</small>
+                </div>
+
+            </div>
+
+
+            <div class="trust-item">
+
+                <div class="trust-icon">💜</div>
+
+                <div>
+                    <b>Flexible rentals</b>
+                    <small>Choose your rental duration</small>
+                </div>
+
+            </div>
+
+        </section>
+
+
+        <!-- CATEGORY DISCOVERY -->
+        <section class="home-section" id="categories">
+
+            <div class="section-heading">
+
+                <div>
+                    <h2>Explore popular categories</h2>
+
+                    <p>
+                        Find the right things for your everyday needs.
+                    </p>
+                </div>
+
+            </div>
+
+
+            <div class="category-grid">
+
+                <a class="category-card" href="#products">
+                    <span class="icon">🛋️</span>
+                    <b>Furniture</b>
+                </a>
+
+                <a class="category-card" href="#products">
+                    <span class="icon">📱</span>
+                    <b>Electronics</b>
+                </a>
+
+                <a class="category-card" href="#products">
+                    <span class="icon">👗</span>
+                    <b>Fashion</b>
+                </a>
+
+                <a class="category-card" href="#products">
+                    <span class="icon">🎉</span>
+                    <b>Events</b>
+                </a>
+
+                <a class="category-card" href="#products">
+                    <span class="icon">🛠️</span>
+                    <b>Tools</b>
+                </a>
+
+                <a class="category-card" href="#products">
+                    <span class="icon">🎒</span>
+                    <b>Essentials</b>
+                </a>
+
+            </div>
+
+        </section>
+
+
+        <!-- PRODUCT DISCOVERY -->
+        <section class="product-section" id="products">
+
+            <div class="section-heading">
+
+                <div>
+                    <h2>Find your next rental</h2>
+
+                    <p>
+                        Discover useful products at affordable rental prices.
+                    </p>
+                </div>
+
+            </div>
+
+
+            <div class="search-panel">
+
+                <p class="search-title">
+                    🔎 Search and filter products
+                </p>
+
+                <div class="filters">
+
+                    <input
+                        id="q"
+                        type="search"
+                        placeholder="Search furniture, gadgets, appliances..."
+                        aria-label="Search products"
+                    >
+
+                    <select id="cat" aria-label="Select category">
+
+                        <option value="">
+                            All categories
+                        </option>
+
+                    </select>
+
+
+                    <select id="city" aria-label="Select location">
+
+                        <option value="">
+                            All locations
+                        </option>
+
+                    </select>
+
+
+                    <select id="sort" aria-label="Sort products">
+
+                        <option value="">
+                            Newest first
+                        </option>
+
+                        <option value="rating">
+                            Top rated
+                        </option>
+
+                        <option value="price_asc">
+                            Price: low to high
+                        </option>
+
+                        <option value="price_desc">
+                            Price: high to low
+                        </option>
+
+                    </select>
+
+                </div>
+
+            </div>
+
+
+            <!-- Products loaded from backend -->
+            <div id="grid" class="grid"></div>
+
+
+            <!-- Pagination / empty results -->
+            <div id="more" class="empty hide"></div>
+
+        </section>
+
+
+        <!-- RENT OUT YOUR PRODUCT -->
+        <section class="lend-banner">
+
+            <div>
+
+                <span class="eyebrow">
+                    💰 Make your unused items useful
+                </span>
+
+                <h2>
+                    Have something you're not using?
+                </h2>
+
+                <p>
+                    Tell us about your product. Our team reviews
+                    it and helps make it available for renting.
+                </p>
+
+            </div>
+
+
+            <a href="/lend.html" class="btn">
+                Rent out your item →
+            </a>
+
+        </section>
+
+
+        <!-- HOW IT WORKS -->
+        <section class="home-section">
+
+            <div class="section-heading">
+
+                <div>
+                    <h2>Renting made simple</h2>
+
+                    <p>
+                        Three simple steps to get started.
+                    </p>
+                </div>
+
+            </div>
+
+
+            <div class="how-grid">
+
+                <div class="how-card">
+
+                    <div class="number">01</div>
+
+                    <h3>Discover products</h3>
+
+                    <p>
+                        Browse products, compare rental prices
+                        and find what suits your needs.
+                    </p>
+
+                </div>
+
+
+                <div class="how-card">
+
+                    <div class="number">02</div>
+
+                    <h3>Book your rental</h3>
+
+                    <p>
+                        Choose your rental dates and complete
+                        your booking securely.
+                    </p>
+
+                </div>
+
+
+                <div class="how-card">
+
+                    <div class="number">03</div>
+
+                    <h3>Enjoy and return</h3>
+
+                    <p>
+                        Use your rented product and return it
+                        according to your booking.
+                    </p>
+
+                </div>
+
+            </div>
+
+        </section>
+
+
+    </main>
+
+
+    <!-- FOOTER -->
+    <footer>
+
+        <div class="wrap">
+
+            <b style="
+                font-size:20px;
+                background:linear-gradient(110deg,#465de0,#c34ac2);
+                -webkit-background-clip:text;
+                background-clip:text;
+                -webkit-text-fill-color:transparent;
+            ">
+                RentLoop
+            </b>
+
+            <p>
+                Rent it. Use it. Loop it back.
+            </p>
+
+            <p>
+                © RentLoop. All rights reserved.
+            </p>
+
+        </div>
+
+    </footer>
+
+
+    <script src="app.js"></script>
+    <script src="home.js"></script>
+
+</body>
+
+</html>

@@ -1,19 +1,385 @@
-<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Rent my product | RentLoop</title><link rel="stylesheet" href="style.css"></head><body>
-<div id="nav"></div><div class="wrap" style="padding-top:18px">
-<div class="box" style="text-align:center"><h1 style="margin:0 0 6px">Rent my product</h1>
-<p class="muted">Contact the owner and tell about your product. Call us (or send the form below), we will review your product and add it to the website.</p>
-<div class="big" id="ph"></div>
-<a class="btn" id="call">📞 Call us</a> <a class="btn o" id="wa" target="_blank" rel="noopener">💬 WhatsApp us</a></div>
-<div class="cols"><div class="box"><h3 style="margin-top:0">How it works</h3>
-<ol><li><b>Contact us</b> by call, WhatsApp or the form.</li><li><b>Hand over the item.</b> We check it and make sure it has no damage and works well.</li>
-<li><b>We list it</b> on the website with photos, price and location.</li><li><b>Students rent it</b> and pay online. You earn the rent after our small commission.</li>
-<li><b>Item returns</b> checked and cleaned, and goes back on the website.</li></ol>
-<p class="muted">Our commission depends on the item (usually 5-25%). We tell you before listing.</p></div>
-<div class="box"><h3 style="margin-top:0">Request a callback</h3>
-<form id="f" novalidate><label>Your name</label><input id="name" maxlength="60"><label>Mobile number</label><input id="phone" inputmode="numeric" maxlength="14">
-<label>What item do you want to rent out?</label><input id="itemName" maxlength="100" placeholder="e.g. DSLR camera, sherwani, speaker">
-<div class="row"><div><label>Expected rent (optional)</label><input id="expectedRent" placeholder="e.g. 300 per day"></div><div><label>City</label><input id="city"></div></div>
-<label>Anything else? (optional)</label><textarea id="note" rows="2" maxlength="500"></textarea>
-<br><button class="btn full" id="go" type="submit">Request callback</button><div id="msg" class="msg"></div></form></div></div></div>
-<script src="app.js"></script><script src="lend.js"></script></body></html>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#6554d9">
+  <title>Rent Out Your Item | RentLoop</title>
+  <link rel="stylesheet" href="style.css">
+
+  <style>
+    .lend-page {
+      max-width: 1120px;
+      margin: auto;
+      padding: 35px 22px 70px;
+    }
+
+    .lend-hero {
+      position: relative;
+      overflow: hidden;
+      padding: 55px 45px;
+      border-radius: 25px;
+      background: linear-gradient(120deg, #5143bd, #7952d5 65%, #b44cbd);
+      color: white;
+      margin-bottom: 30px;
+    }
+
+    .lend-hero h1 {
+      max-width: 620px;
+      font-size: clamp(30px, 5vw, 46px);
+      line-height: 1.15;
+      margin: 0 0 15px;
+    }
+
+    .lend-hero p {
+      max-width: 570px;
+      line-height: 1.8;
+      color: #f0eaff;
+      margin: 0 0 24px;
+    }
+
+    .lend-hero .hero-label {
+      display: inline-block;
+      padding: 7px 13px;
+      border-radius: 30px;
+      background: rgba(255,255,255,.16);
+      font-size: 12px;
+      margin-bottom: 18px;
+    }
+
+    .lend-contact {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+    }
+
+    .lend-contact .btn {
+      padding: 13px 21px;
+      border-radius: 11px;
+      text-decoration: none;
+    }
+
+    .lend-contact .btn.primary {
+      background: white;
+      color: #5947bd;
+    }
+
+    .lend-contact .btn.secondary {
+      background: rgba(255,255,255,.15);
+      color: white;
+      border: 1px solid rgba(255,255,255,.35);
+    }
+
+    .lend-phone {
+      margin-top: 18px;
+      font-size: 14px;
+      color: #f0eaff;
+    }
+
+    .lend-section-title {
+      margin: 36px 0 18px;
+      font-size: 24px;
+      color: #25243d;
+    }
+
+    .lend-columns {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 22px;
+      align-items: start;
+    }
+
+    .lend-card {
+      padding: 26px;
+      border: 1px solid #eceaf5;
+      border-radius: 19px;
+      background: white;
+      box-shadow: 0 7px 25px rgba(42,35,90,.05);
+    }
+
+    .lend-card h2 {
+      margin: 0 0 20px;
+      font-size: 21px;
+      color: #25243d;
+    }
+
+    .lend-steps {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      display: grid;
+      gap: 20px;
+    }
+
+    .lend-steps li {
+      display: flex;
+      gap: 14px;
+      line-height: 1.6;
+      color: #626278;
+    }
+
+    .step-number {
+      width: 34px;
+      height: 34px;
+      flex: 0 0 34px;
+      display: grid;
+      place-items: center;
+      border-radius: 11px;
+      background: #f0edff;
+      color: #6554d9;
+      font-weight: 800;
+    }
+
+    .lend-steps b {
+      color: #292840;
+    }
+
+    .commission-note {
+      margin-top: 22px;
+      padding: 14px;
+      border-radius: 12px;
+      background: #f7f5ff;
+      color: #69618f;
+      font-size: 13px;
+      line-height: 1.7;
+    }
+
+    .lend-form label {
+      display: block;
+      margin: 14px 0 7px;
+      font-size: 13px;
+      font-weight: 600;
+      color: #45445c;
+    }
+
+    .lend-form input,
+    .lend-form textarea {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 12px 13px;
+      border: 1px solid #e3e0ef;
+      border-radius: 10px;
+      background: #fff;
+      font: inherit;
+      color: #292840;
+    }
+
+    .lend-form input:focus,
+    .lend-form textarea:focus {
+      outline: none;
+      border-color: #7564df;
+      box-shadow: 0 0 0 3px rgba(117,100,223,.1);
+    }
+
+    .lend-form textarea {
+      resize: vertical;
+    }
+
+    .lend-form .row {
+      gap: 14px;
+    }
+
+    .lend-form .row > div {
+      min-width: 0;
+      flex: 1;
+    }
+
+    .lend-form button {
+      margin-top: 17px;
+      padding: 13px;
+      border: 0;
+      border-radius: 11px;
+      background: linear-gradient(110deg, #6554d9, #8c50d9);
+      color: white;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .lend-form button:disabled {
+      opacity: .65;
+      cursor: not-allowed;
+    }
+
+    #msg {
+      margin-top: 13px;
+    }
+
+    @media (max-width: 750px) {
+      .lend-page {
+        padding: 22px 15px 50px;
+      }
+
+      .lend-hero {
+        padding: 35px 23px;
+        border-radius: 19px;
+      }
+
+      .lend-columns {
+        grid-template-columns: 1fr;
+      }
+
+      .lend-card {
+        padding: 20px;
+      }
+    }
+
+    @media (max-width: 480px) {
+      .lend-form .row {
+        flex-direction: column;
+      }
+
+      .lend-contact {
+        flex-direction: column;
+        align-items: stretch;
+      }
+
+      .lend-contact .btn {
+        text-align: center;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <div id="nav"></div>
+
+  <main class="lend-page">
+
+    <section class="lend-hero">
+      <span class="hero-label">Earn from what you own</span>
+
+      <h1>Your unused items can earn you money.</h1>
+
+      <p>
+        Have a camera, furniture, electronics or special occasion wear?
+        Let others rent your items through RentLoop and turn unused
+        products into an earning opportunity.
+      </p>
+
+      <div class="lend-contact">
+        <a class="btn primary" id="call">📞 Call us</a>
+        <a class="btn secondary" id="wa" target="_blank" rel="noopener">
+          💬 WhatsApp us
+        </a>
+      </div>
+
+      <div class="lend-phone" id="ph"></div>
+    </section>
+
+    <h2 class="lend-section-title">How renting out works</h2>
+
+    <section class="lend-columns">
+
+      <div class="lend-card">
+        <h2>Simple process, step by step</h2>
+
+        <ol class="lend-steps">
+          <li>
+            <span class="step-number">1</span>
+            <div>
+              <b>Contact RentLoop</b>
+              <div>Call, WhatsApp or submit the callback form.</div>
+            </div>
+          </li>
+
+          <li>
+            <span class="step-number">2</span>
+            <div>
+              <b>Hand over your item</b>
+              <div>We inspect the item and check its condition.</div>
+            </div>
+          </li>
+
+          <li>
+            <span class="step-number">3</span>
+            <div>
+              <b>We list your product</b>
+              <div>We add its photos, rental price and location to the website.</div>
+            </div>
+          </li>
+
+          <li>
+            <span class="step-number">4</span>
+            <div>
+              <b>Customers rent your item</b>
+              <div>Customers book and pay through the available payment options.</div>
+            </div>
+          </li>
+
+          <li>
+            <span class="step-number">5</span>
+            <div>
+              <b>Receive your earnings</b>
+              <div>After the rental and applicable commission, you receive your earnings.</div>
+            </div>
+          </li>
+        </ol>
+
+        <div class="commission-note">
+          Our commission usually ranges from 5% to 25%, depending on the item.
+          We will explain the applicable commission before listing your product.
+        </div>
+      </div>
+
+      <div class="lend-card">
+        <h2>Request a callback</h2>
+        <p class="muted">
+          Share a few details about your item. Our team will contact you.
+        </p>
+
+        <form id="f" class="lend-form" novalidate>
+
+          <label for="name">Your name</label>
+          <input id="name" maxlength="60" placeholder="Enter your name">
+
+          <label for="phone">Mobile number</label>
+          <input
+            id="phone"
+            inputmode="numeric"
+            maxlength="14"
+            placeholder="Enter your mobile number"
+          >
+
+          <label for="itemName">What item do you want to rent out?</label>
+          <input
+            id="itemName"
+            maxlength="100"
+            placeholder="e.g. DSLR camera, furniture, speaker"
+          >
+
+          <div class="row">
+            <div>
+              <label for="expectedRent">Expected rent (optional)</label>
+              <input id="expectedRent" placeholder="e.g. 300 per day">
+            </div>
+
+            <div>
+              <label for="city">City</label>
+              <input id="city" placeholder="Your city">
+            </div>
+          </div>
+
+          <label for="note">Anything else? (optional)</label>
+          <textarea
+            id="note"
+            rows="3"
+            maxlength="500"
+            placeholder="Tell us more about your item..."
+          ></textarea>
+
+          <button class="btn full" id="go" type="submit">
+            Request callback →
+          </button>
+
+          <div id="msg" class="msg" role="status" aria-live="polite"></div>
+        </form>
+      </div>
+
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+  <script src="lend.js"></script>
+</body>
+</html>
