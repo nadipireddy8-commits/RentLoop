@@ -1,0 +1,19 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rent my product | RentLoop</title><link rel="stylesheet" href="style.css"></head><body>
+<div id="nav"></div><div class="wrap" style="padding-top:18px">
+<div class="box" style="text-align:center"><h1 style="margin:0 0 6px">Rent my product</h1>
+<p class="muted">Contact the owner and tell about your product. Call us (or send the form below), we will review your product and add it to the website.</p>
+<div class="big" id="ph"></div>
+<a class="btn" id="call">📞 Call us</a> <a class="btn o" id="wa" target="_blank" rel="noopener">💬 WhatsApp us</a></div>
+<div class="cols"><div class="box"><h3 style="margin-top:0">How it works</h3>
+<ol><li><b>Contact us</b> by call, WhatsApp or the form.</li><li><b>Hand over the item.</b> We check it and make sure it has no damage and works well.</li>
+<li><b>We list it</b> on the website with photos, price and location.</li><li><b>Students rent it</b> and pay online. You earn the rent after our small commission.</li>
+<li><b>Item returns</b> checked and cleaned, and goes back on the website.</li></ol>
+<p class="muted">Our commission depends on the item (usually 5-25%). We tell you before listing.</p></div>
+<div class="box"><h3 style="margin-top:0">Request a callback</h3>
+<form id="f" novalidate><label>Your name</label><input id="name" maxlength="60"><label>Mobile number</label><input id="phone" inputmode="numeric" maxlength="14">
+<label>What item do you want to rent out?</label><input id="itemName" maxlength="100" placeholder="e.g. DSLR camera, sherwani, speaker">
+<div class="row"><div><label>Expected rent (optional)</label><input id="expectedRent" placeholder="e.g. 300 per day"></div><div><label>City</label><input id="city"></div></div>
+<label>Anything else? (optional)</label><textarea id="note" rows="2" maxlength="500"></textarea>
+<br><button class="btn full" id="go" type="submit">Request callback</button><div id="msg" class="msg"></div></form></div></div></div>
+<script src="app.js"></script><script src="lend.js"></script></body></html>
