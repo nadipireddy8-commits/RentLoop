@@ -1,4 +1,4 @@
-// Booking + payment (Razorpay)
+// Booking + payment (Cashfree)
 // Includes customer booking and admin booking management.
 
 const router = require("express").Router();
@@ -165,8 +165,8 @@ router.post("/", auth, wrap(async (req, res) => {
 
   if (
     method === "online" &&
-    !(process.env.RAZORPAY_KEY_ID &&
-      process.env.RAZORPAY_KEY_SECRET)
+    !(process.env.CASHFREE_APP_ID &&
+      process.env.CASHFREE_SECRET_KEY)
   ) {
     throw new HttpError(
       503,
@@ -279,45 +279,94 @@ router.post("/", auth, wrap(async (req, res) => {
     });
   }
 
-  // Razorpay order
+  // Create Cashfree payment order
   try {
-    const r = await fetch(
-      "https://api.razorpay.com/v1/orders",
+    const baseUrl =
+      process.env.CASHFREE_ENV === "production"
+        ? "https://api.cashfree.com/pg"
+        : "https://sandbox.cashfree.com/pg";
+
+    const appUrl =
+      (process.env.CLIENT_URL || "").replace(/\/$/, "");
+
+    if (!appUrl) {
+      throw new Error("CLIENT_URL is not configured");
+    }
+
+    const cashfreeOrderId =
+      `RL_${rental.id}_${Date.now()}`;
+
+    const response = await fetch(
+      `${baseUrl}/orders`,
       {
         method: "POST",
-
         headers: {
           "Content-Type": "application/json",
-
-          Authorization:
-            "Basic " +
-            Buffer.from(
-              `${process.env.RAZORPAY_KEY_ID}:${process.env.RAZORPAY_KEY_SECRET}`
-            ).toString("base64")
+          Accept: "application/json",
+          "x-client-id": process.env.CASHFREE_APP_ID,
+          "x-client-secret": process.env.CASHFREE_SECRET_KEY,
+          "x-api-version": "2025-01-01"
         },
-
         body: JSON.stringify({
-          amount: Math.round(rental.total * 100),
-          currency: "INR",
-          receipt: "RL-" + rental.id,
-          notes: {
-            rentalId: String(rental.id)
-          }
+          order_id: cashfreeOrderId,
+          order_amount: Number(
+            Number(rental.total).toFixed(2)
+          ),
+          order_currency: "INR",
+
+          customer_details: {
+            customer_id: `rentloop_${user.id}`.slice(0, 50),
+            customer_name: String(
+              user.name || "RentLoop Customer"
+            ).slice(0, 100),
+            customer_email: user.email,
+            customer_phone: phone
+          },
+
+          order_meta: {
+            return_url:
+              `${appUrl}/payment-return.html?order_id={order_id}`
+          },
+
+          order_note: `RentLoop booking RL-${rental.id}`
         })
       }
     );
 
-    if (!r.ok) {
-      throw new Error("Razorpay " + r.status);
+    const payload = await response.json().catch(() => ({}));
+
+    if (!response.ok || !payload.payment_session_id) {
+      console.error(
+        "Cashfree order create failed:",
+        response.status,
+        payload
+      );
+
+      throw new Error(
+        payload.message || `Cashfree API ${response.status}`
+      );
     }
 
+    // Existing database columns are retained.
+    // They store Cashfree order/payment IDs for new bookings.
     await rental.update({
-      razorpayOrderId: (await r.json()).id
+      razorpayOrderId: cashfreeOrderId
+    });
+
+    res.status(201).json({
+      rentalId: rental.id,
+      orderId: cashfreeOrderId,
+      paymentSessionId: payload.payment_session_id,
+      cashfreeMode:
+        process.env.CASHFREE_ENV === "production"
+          ? "production"
+          : "sandbox",
+      holdMinutes: HOLD_MINUTES
     });
 
   } catch (e) {
     console.error(
-      "Order create failed:",
+      "Cashfree order create failed:",
       e.message
     );
 
@@ -327,68 +376,164 @@ router.post("/", auth, wrap(async (req, res) => {
 
     throw new HttpError(
       502,
-      "Payment service is busy. Please try again in a moment."
+      "Cashfree could not create the payment. Please try again."
+    );
+  }
+}));
+
+// Get Cashfree order details from the server
+async function getCashfreeOrder(orderId) {
+  const baseUrl =
+    process.env.CASHFREE_ENV === "production"
+      ? "https://api.cashfree.com/pg"
+      : "https://sandbox.cashfree.com/pg";
+
+  const response = await fetch(
+    `${baseUrl}/orders/${encodeURIComponent(orderId)}`,
+    {
+      headers: {
+        Accept: "application/json",
+        "x-client-id": process.env.CASHFREE_APP_ID,
+        "x-client-secret": process.env.CASHFREE_SECRET_KEY,
+        "x-api-version": "2025-01-01"
+      }
+    }
+  );
+
+  const data = await response.json().catch(() => ({}));
+
+  if (!response.ok) {
+    console.error(
+      "Cashfree fetch order failed:",
+      response.status,
+      data
+    );
+
+    throw new HttpError(
+      502,
+      "Unable to verify payment with Cashfree"
     );
   }
 
-  res.status(201).json({
-    rentalId: rental.id,
-    orderId: rental.razorpayOrderId,
-    amount: Math.round(rental.total * 100),
-    keyId: process.env.RAZORPAY_KEY_ID,
-    holdMinutes: HOLD_MINUTES
-  });
-}));
+  return data;
+}
 
-// Confirm payment
-async function confirmPayment(orderId, paymentId) {
+// Get successful Cashfree payment
+async function getSuccessfulCashfreePayment(orderId) {
+  const baseUrl =
+    process.env.CASHFREE_ENV === "production"
+      ? "https://api.cashfree.com/pg"
+      : "https://sandbox.cashfree.com/pg";
+
+  const response = await fetch(
+    `${baseUrl}/orders/${encodeURIComponent(orderId)}/payments`,
+    {
+      headers: {
+        Accept: "application/json",
+        "x-client-id": process.env.CASHFREE_APP_ID,
+        "x-client-secret": process.env.CASHFREE_SECRET_KEY,
+        "x-api-version": "2025-01-01"
+      }
+    }
+  );
+
+  const payments = await response.json().catch(() => []);
+
+  if (!response.ok || !Array.isArray(payments)) {
+    throw new HttpError(
+      502,
+      "Unable to verify payment details with Cashfree"
+    );
+  }
+
+  return payments.find(
+    (p) => p.payment_status === "SUCCESS"
+  ) || null;
+}
+
+// Confirm payment only after verifying with Cashfree
+async function confirmPayment(orderId) {
+  const rental = await Rental.findOne({
+    where: {
+      razorpayOrderId: orderId
+    }
+  });
+
+  if (!rental) {
+    throw new HttpError(404, "Booking not found");
+  }
+
+  if (
+    rental.paymentStatus === "paid" &&
+    rental.razorpayPaymentId
+  ) {
+    return rental;
+  }
+
+  const order = await getCashfreeOrder(orderId);
+
+  if (order.order_status !== "PAID") {
+    return rental;
+  }
+
+  const successfulPayment =
+    await getSuccessfulCashfreePayment(orderId);
+
+  if (!successfulPayment) {
+    throw new HttpError(
+      409,
+      "Cashfree has not confirmed a successful payment yet"
+    );
+  }
+
+  const paidAmount = Number(order.order_amount);
+  const expectedAmount =
+    Number(Number(rental.total).toFixed(2));
+
+  if (
+    order.order_currency !== "INR" ||
+    Math.abs(paidAmount - expectedAmount) > 0.009
+  ) {
+    throw new HttpError(
+      400,
+      "Payment amount does not match this booking"
+    );
+  }
+
+  const paymentId =
+    String(successfulPayment.cf_payment_id);
+
   const result = await sequelize.transaction(async (t) => {
-    const rental = await Rental.findOne({
+    const locked = await Rental.findOne({
       where: {
-        razorpayOrderId: orderId
+        id: rental.id
       },
       transaction: t,
       lock: t.LOCK.UPDATE
     });
 
-    if (!rental) {
-      throw new HttpError(404, "Booking not found");
-    }
-
     if (
-      rental.status === "active" ||
-      rental.razorpayPaymentId
+      locked.paymentStatus === "paid" &&
+      locked.razorpayPaymentId
     ) {
       return {
-        rental,
-        first: false
-      };
-    }
-
-    if (
-      ["cancelled", "returned", "closed"].includes(
-        rental.status
-      )
-    ) {
-      return {
-        rental,
+        rental: locked,
         first: false
       };
     }
 
     let status = "active";
 
-    if (rental.status === "expired") {
+    if (locked.status === "expired") {
       const clash = await Rental.count({
         where: {
           ...busyWhere(
-            rental.ProductId,
-            rental.startDate,
-            rental.endDate
+            locked.ProductId,
+            locked.startDate,
+            locked.endDate
           ),
-
           id: {
-            [Op.ne]: rental.id
+            [Op.ne]: locked.id
           }
         },
         transaction: t
@@ -399,7 +544,7 @@ async function confirmPayment(orderId, paymentId) {
       }
     }
 
-    await rental.update({
+    await locked.update({
       status,
       paymentStatus: "paid",
       razorpayPaymentId: paymentId,
@@ -409,7 +554,7 @@ async function confirmPayment(orderId, paymentId) {
     });
 
     return {
-      rental,
+      rental: locked,
       first: true
     };
   });
@@ -423,11 +568,7 @@ async function confirmPayment(orderId, paymentId) {
       User.findByPk(result.rental.UserId)
     ])
       .then(([p, u]) =>
-        notify.bookingConfirmed(
-          result.rental,
-          p,
-          u
-        )
+        notify.bookingConfirmed(result.rental, p, u)
       )
       .catch((e) =>
         console.error("[notify]", e.message)
@@ -436,56 +577,27 @@ async function confirmPayment(orderId, paymentId) {
 
   if (result.rental.status === "refund_due") {
     console.error(
-      `REFUND NEEDED: booking RL-${result.rental.id}, payment ${paymentId}`
+      `REFUND NEEDED: booking RL-${result.rental.id}, Cashfree payment ${paymentId}`
     );
   }
 
   return result.rental;
 }
 
-const safeEqual = (a, b) => {
-  const x = Buffer.from(String(a));
-  const y = Buffer.from(String(b));
-
-  return (
-    x.length === y.length &&
-    crypto.timingSafeEqual(x, y)
-  );
-};
-
-// Verify Razorpay payment
+// Verify Cashfree order after customer returns from checkout
 router.post("/verify", auth, wrap(async (req, res) => {
-  const {
-    razorpay_order_id: o,
-    razorpay_payment_id: p,
-    razorpay_signature: s
-  } = req.body;
+  const orderId = String(req.body.order_id || "");
 
-  if (!o || !p || !s) {
+  if (!orderId) {
     throw new HttpError(
       400,
-      "Missing payment details"
-    );
-  }
-
-  const expected = crypto
-    .createHmac(
-      "sha256",
-      process.env.RAZORPAY_KEY_SECRET
-    )
-    .update(`${o}|${p}`)
-    .digest("hex");
-
-  if (!safeEqual(expected, s)) {
-    throw new HttpError(
-      400,
-      "Payment verification failed"
+      "Missing Cashfree order ID"
     );
   }
 
   const owned = await Rental.findOne({
     where: {
-      razorpayOrderId: o,
+      razorpayOrderId: orderId,
       UserId: req.user.id
     }
   });
@@ -497,69 +609,86 @@ router.post("/verify", auth, wrap(async (req, res) => {
     );
   }
 
-  const r = await confirmPayment(o, p);
+  const r = await confirmPayment(orderId);
 
   res.json({
     status: r.status,
+    paymentStatus: r.paymentStatus,
     rentalId: r.id
   });
 }));
 
-// Razorpay webhook
+// Cashfree webhook
 async function webhook(req, res) {
   try {
-    const sig =
-      req.headers["x-razorpay-signature"];
+    const signature =
+      req.headers["x-webhook-signature"];
+
+    const timestamp =
+      req.headers["x-webhook-timestamp"];
 
     const secret =
-      process.env.RAZORPAY_WEBHOOK_SECRET;
+      process.env.CASHFREE_SECRET_KEY;
 
-    if (!secret || !sig) {
+    if (
+      !signature ||
+      !timestamp ||
+      !secret ||
+      !Buffer.isBuffer(req.body)
+    ) {
       return res.status(400).end();
     }
 
     const expected = crypto
       .createHmac("sha256", secret)
-      .update(req.body)
-      .digest("hex");
+      .update(
+        String(timestamp) + req.body.toString("utf8")
+      )
+      .digest("base64");
 
-    if (!safeEqual(expected, sig)) {
+    if (!safeEqual(expected, signature)) {
       return res.status(400).end();
     }
 
-    const ev = JSON.parse(
-      req.body.toString()
+    const event = JSON.parse(
+      req.body.toString("utf8")
     );
 
-    const pay =
-      ev.payload &&
-      ev.payload.payment &&
-      ev.payload.payment.entity;
+    const orderId =
+      event?.data?.order?.order_id ||
+      event?.data?.order_id;
 
     if (
-      (
-        ev.event === "payment.captured" ||
-        ev.event === "order.paid"
-      ) &&
-      pay
+      event.type === "PAYMENT_SUCCESS_WEBHOOK" &&
+      orderId
     ) {
-      await confirmPayment(
-        pay.order_id,
-        pay.id
-      );
+      await confirmPayment(orderId);
     }
 
-    res.json({ ok: true });
+    return res.json({
+      ok: true
+    });
 
   } catch (e) {
     console.error(
-      "Webhook error:",
+      "Cashfree webhook error:",
       e.message
     );
 
-    res.status(500).end();
+    return res.status(500).end();
   }
 }
+
+// Safe string comparison
+const safeEqual = (a, b) => {
+  const x = Buffer.from(String(a));
+  const y = Buffer.from(String(b));
+
+  return (
+    x.length === y.length &&
+    crypto.timingSafeEqual(x, y)
+  );
+};
 
 // Customer booking history
 router.get("/mine", auth, wrap(async (req, res) => {

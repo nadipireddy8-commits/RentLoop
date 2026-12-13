@@ -853,6 +853,36 @@ function setBtn() {
 
 
 /* =========================================
+   LOAD CASHFREE SDK
+========================================= */
+
+async function loadCashfreeSDK() {
+
+    if (window.Cashfree) {
+        return;
+    }
+
+    await new Promise((resolve, reject) => {
+
+        const script = document.createElement("script");
+
+        script.src = "https://sdk.cashfree.com/js/v3/cashfree.js";
+        script.async = true;
+
+        script.onload = resolve;
+
+        script.onerror = () => {
+            reject(new Error("Unable to load Cashfree payment service."));
+        };
+
+        document.head.appendChild(script);
+
+    });
+
+}
+
+
+/* =========================================
    CREATE BOOKING AND PROCESS PAYMENT
 ========================================= */
 
@@ -923,7 +953,7 @@ async function pay() {
         );
 
 
-        // COD flow
+        // COD flow - unchanged
         if (booking.cod) {
 
             location.href = "/rentals.html?cod=1";
@@ -933,127 +963,49 @@ async function pay() {
         }
 
 
-        // Online payment flow
-        if (typeof Razorpay === "undefined") {
+        // Validate Cashfree payment session
+        if (!booking.paymentSessionId) {
 
             throw new Error(
-                "Payment service is unavailable. Please try again."
+                "Cashfree payment session was not created. Please try again."
             );
 
         }
 
 
-        const currentUser = user();
+        // Load Cashfree SDK
+        await loadCashfreeSDK();
 
 
-        const razorpay = new Razorpay({
+        // Initialize Cashfree
+        const cashfree = Cashfree({
 
-            key: booking.keyId,
-
-            amount: booking.amount,
-
-            currency: "INR",
-
-            order_id: booking.orderId,
-
-            name: "RentLoop",
-
-            description: P.title,
-
-            prefill: {
-
-                name: currentUser.name,
-
-                email: currentUser.email,
-
-                contact: $("#phone").value
-
-            },
-
-            theme: {
-
-                color: "#6654d9"
-
-            },
-
-
-            // Verify payment with RentLoop backend
-            handler: async function (response) {
-
-                try {
-
-                    await api(
-                        "/api/bookings/verify",
-                        {
-
-                            method: "POST",
-
-                            body: response
-
-                        }
-                    );
-
-
-                    location.href =
-                        "/rentals.html?paid=1";
-
-
-                } catch (e) {
-
-                    say(
-                        "Payment received, but confirmation is delayed. Please check My Rentals or contact RentLoop.",
-                        "error"
-                    );
-
-                    button.disabled = false;
-
-                    setBtn();
-
-                }
-
-            },
-
-
-            modal: {
-
-                ondismiss: function () {
-
-                    button.disabled = false;
-
-                    setBtn();
-
-                    say(
-                        `Payment cancelled. Your dates are held for ${booking.holdMinutes} minutes.`,
-                        "error"
-                    );
-
-                }
-
-            }
+            mode:
+                booking.cashfreeMode === "production"
+                    ? "production"
+                    : "sandbox"
 
         });
 
 
-        razorpay.on("payment.failed", function () {
+        // Open Cashfree checkout
+        await cashfree.checkout({
 
-            say(
-                "Payment failed. Please try again.",
-                "error"
-            );
+            paymentSessionId: booking.paymentSessionId,
 
-            button.disabled = false;
-
-            setBtn();
+            redirectTarget: "_self"
 
         });
-
-
-        razorpay.open();
 
 
     } catch (e) {
 
-        say(e.message);
+        console.error("Cashfree payment error:", e);
+
+        say(
+            e.message || "Payment failed. Please try again.",
+            "error"
+        );
 
         button.disabled = false;
 
