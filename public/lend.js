@@ -1,4 +1,5 @@
 // RentLoop - Owner Product Submission
+// Automatic image compression before upload
 
 (async () => {
   const { contactPhone } = await api("/api/config")
@@ -11,7 +12,9 @@
 
   $("#wa").href =
     `https://wa.me/${d.length === 10 ? "91" + d : d}` +
-    `?text=${encodeURIComponent("Hi, I want to rent out my product through RentLoop.")}`;
+    `?text=${encodeURIComponent(
+      "Hi, I want to rent out my product through RentLoop."
+    )}`;
 
   if (!contactPhone) {
     $("#call").classList.add("hide");
@@ -20,70 +23,197 @@
 })();
 
 const u = user();
-if (u) $("#name").value = u.name || "";
+
+if (u) {
+  $("#name").value = u.name || "";
+}
 
 let uploadedImages = [];
 
-function readImages(files) {
+const MAX_IMAGES = 5;
+const MAX_ORIGINAL_SIZE = 10 * 1024 * 1024;
+const MAX_COMPRESSED_SIZE = 1.4 * 1024 * 1024;
+
+// DISPLAY MESSAGE
+function showMessage(message, success = false) {
   const m = $("#msg");
 
-  const selected = Array.from(files);
+  m.textContent = message;
+  m.className = "msg " + (success ? "success" : "error");
+}
 
-  if (uploadedImages.length + selected.length > 5) {
-    m.textContent = "Maximum 5 images allowed.";
-    m.className = "msg error";
-    return;
+// COMPRESS IMAGE
+async function compressImage(file) {
+  if (!file.type.startsWith("image/")) {
+    throw new Error("Please select a valid image.");
   }
 
-  selected.forEach(file => {
-    if (!file.type.startsWith("image/")) return;
+  if (file.size > MAX_ORIGINAL_SIZE) {
+    throw new Error(
+      `${file.name} exceeds 10 MB. Please select a smaller image.`
+    );
+  }
 
-    if (file.size > 1.5 * 1024 * 1024) {
-      m.textContent = `${file.name} exceeds 1.5 MB.`;
-      m.className = "msg error";
-      return;
+  let bitmap;
+
+  try {
+    bitmap = await createImageBitmap(file);
+  } catch {
+    throw new Error(`Unable to read ${file.name}.`);
+  }
+
+  let width = bitmap.width;
+  let height = bitmap.height;
+
+  const MAX_DIMENSION = 1600;
+
+  // Resize large images
+  if (width > MAX_DIMENSION || height > MAX_DIMENSION) {
+    const scale = Math.min(
+      MAX_DIMENSION / width,
+      MAX_DIMENSION / height
+    );
+
+    width = Math.round(width * scale);
+    height = Math.round(height * scale);
+  }
+
+  const canvas = document.createElement("canvas");
+  const ctx = canvas.getContext("2d");
+
+  let result = null;
+
+  // Try progressively lower quality if required
+  for (let attempt = 0; attempt < 6; attempt++) {
+    canvas.width = width;
+    canvas.height = height;
+
+    // White background for transparent PNG images
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, width, height);
+
+    ctx.drawImage(bitmap, 0, 0, width, height);
+
+    const quality = 0.85 - attempt * 0.08;
+
+    result = await new Promise((resolve) => {
+      canvas.toBlob(
+        blob => resolve(blob),
+        "image/jpeg",
+        quality
+      );
+    });
+
+    if (result && result.size <= MAX_COMPRESSED_SIZE) {
+      break;
     }
 
+    // Reduce dimensions if still too large
+    width = Math.round(width * 0.85);
+    height = Math.round(height * 0.85);
+  }
+
+  bitmap.close();
+  canvas.width = 0;
+  canvas.height = 0;
+
+  if (!result || result.size > MAX_COMPRESSED_SIZE) {
+    throw new Error(
+      `Unable to compress ${file.name} below 1.4 MB.`
+    );
+  }
+
+  return await new Promise((resolve, reject) => {
     const reader = new FileReader();
 
-    reader.onload = () => {
-      uploadedImages.push(reader.result);
-      showPreview();
-    };
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(
+      new Error("Unable to process image.")
+    );
 
-    reader.readAsDataURL(file);
+    reader.readAsDataURL(result);
   });
 }
 
-$("#cameraFiles").addEventListener("change", e => {
-  readImages(e.target.files);
+// READ AND COMPRESS SELECTED IMAGES
+async function readImages(files) {
+  const selected = Array.from(files);
+
+  if (uploadedImages.length + selected.length > MAX_IMAGES) {
+    showMessage("Maximum 5 images allowed.");
+    return;
+  }
+
+  for (const file of selected) {
+    try {
+      showMessage(`Compressing ${file.name}...`, true);
+
+      const compressed = await compressImage(file);
+
+      uploadedImages.push(compressed);
+
+      showPreview();
+
+    } catch (err) {
+      showMessage(err.message);
+    }
+  }
+
+  if (selected.length && uploadedImages.length) {
+    showMessage(
+      "Images ready! You can submit your product.",
+      true
+    );
+  }
+}
+
+// CAMERA INPUT
+$("#cameraFiles").addEventListener("change", async e => {
+  await readImages(e.target.files);
   e.target.value = "";
 });
 
-$("#fileImages").addEventListener("change", e => {
-  readImages(e.target.files);
+// GALLERY INPUT
+$("#fileImages").addEventListener("change", async e => {
+  await readImages(e.target.files);
   e.target.value = "";
 });
 
+// IMAGE PREVIEW
 function showPreview() {
   $("#preview").innerHTML = uploadedImages.map((src, index) => `
     <div>
-      <img src="${src}" alt="Product photo">
-      <button type="button" class="btn sm red" data-remove-image="${index}">
+      <img
+        src="${src}"
+        alt="Product photo"
+        style="width:100px;height:100px;object-fit:cover;border-radius:8px"
+      >
+
+      <button
+        type="button"
+        class="btn sm red"
+        data-remove-image="${index}">
         Remove
       </button>
     </div>
   `).join("");
 }
 
+// REMOVE IMAGE
 $("#preview").addEventListener("click", e => {
   const btn = e.target.closest("[data-remove-image]");
+
   if (!btn) return;
 
-  uploadedImages.splice(Number(btn.dataset.removeImage), 1);
+  uploadedImages.splice(
+    Number(btn.dataset.removeImage),
+    1
+  );
+
   showPreview();
 });
 
+// SUBMIT PRODUCT
 $("#f").addEventListener("submit", async e => {
   e.preventDefault();
 
@@ -91,19 +221,17 @@ $("#f").addEventListener("submit", async e => {
   const b = $("#go");
 
   const links = $("#imageLinks").value
-    .split(/\n/)
+    .split(/\r?\n/)
     .map(x => x.trim())
     .filter(Boolean);
 
-  if (uploadedImages.length + links.length > 5) {
-    m.textContent = "Maximum 5 images allowed.";
-    m.className = "msg error";
+  if (uploadedImages.length + links.length > MAX_IMAGES) {
+    showMessage("Maximum 5 images allowed.");
     return;
   }
 
   if (links.some(x => !/^https:\/\//i.test(x))) {
-    m.textContent = "Image links must start with https://";
-    m.className = "msg error";
+    showMessage("Image links must start with https://");
     return;
   }
 
@@ -114,17 +242,22 @@ $("#f").addEventListener("submit", async e => {
     const body = {
       name: $("#name").value,
       phone: $("#phone").value,
+
       itemName: $("#itemName").value,
       category: $("#category").value,
       description: $("#description").value,
+
       actualPrice: $("#actualPrice").value,
       rentPrice: $("#rentPrice").value,
+
       durationUnit: $("#durationUnit").value,
       deposit: $("#deposit").value,
       condition: $("#condition").value,
+
       city: $("#city").value,
       area: $("#area").value,
       note: $("#note").value,
+
       images: [...uploadedImages, ...links]
     };
 
@@ -133,19 +266,22 @@ $("#f").addEventListener("submit", async e => {
       body
     });
 
-    m.textContent =
-      "✅ Product submitted successfully! Our team will review it.";
-    m.className = "msg success";
+    showMessage(
+      "✅ Product submitted successfully! Our team will review it.",
+      true
+    );
 
     e.target.reset();
+
     uploadedImages = [];
     showPreview();
 
-    if (u) $("#name").value = u.name || "";
+    if (u) {
+      $("#name").value = u.name || "";
+    }
 
   } catch (err) {
-    m.textContent = err.message;
-    m.className = "msg error";
+    showMessage(err.message);
   }
 
   b.disabled = false;
