@@ -538,6 +538,74 @@ router.get(
     })
 );
 
+// =========================================
+// CUSTOMER: DELETE OWN BOOKING
+// DELETE /api/bookings/:id
+// =========================================
+
+router.delete(
+    "/:id",
+    auth,
+    wrap(async (req, res) => {
+
+        const rental = await Rental.findOne({
+            where: {
+                id: req.params.id,
+                userId: req.user.id
+            }
+        });
+
+        if (!rental) {
+            throw new HttpError(404, "Booking not found.");
+        }
+
+        // Protect payment history
+        if (
+            rental.paymentStatus === "paid" ||
+            rental.paidAt ||
+            rental.upiTransactionId
+        ) {
+            throw new HttpError(
+                400,
+                "Cannot delete a booking with payment history."
+            );
+        }
+
+        // Only inactive bookings can be deleted
+        if (
+            !["pending", "reserved", "cancelled", "expired"].includes(
+                rental.status
+            )
+        ) {
+            throw new HttpError(
+                400,
+                "Only pending, reserved, cancelled or expired bookings can be deleted."
+            );
+        }
+
+        // Protect review history
+        const review = await Review.findOne({
+            where: {
+                RentalId: rental.id
+            }
+        });
+
+        if (review) {
+            throw new HttpError(
+                400,
+                "Cannot delete a booking with review history."
+            );
+        }
+
+        await rental.destroy();
+
+        res.json({
+            success: true,
+            message: "Booking deleted successfully."
+        });
+
+    })
+);
 
 // =========================================
 // ADMIN: ALL BOOKINGS

@@ -11,14 +11,12 @@ const qp = new URLSearchParams(location.search);
 if (qp.get("paid")) {
     $("#ok").textContent =
         "Payment verified! Your booking has been confirmed.";
-
     $("#ok").style.display = "block";
 }
 
 if (qp.get("cod")) {
     $("#ok").textContent =
         "Booking requested! We will contact you shortly. Pay cash when you receive the item.";
-
     $("#ok").style.display = "block";
 }
 
@@ -38,14 +36,8 @@ const LABEL = {
 ========================================= */
 
 function paymentMethodLabel(r) {
-
-    if (r.paymentMethod === "online") {
-        return "UPI QR";
-    }
-
-    if (r.paymentMethod === "cod") {
-        return "Cash on Delivery";
-    }
+    if (r.paymentMethod === "online") return "UPI QR";
+    if (r.paymentMethod === "cod") return "Cash on Delivery";
 
     return r.paymentMethod || "Not specified";
 }
@@ -58,22 +50,13 @@ function paymentMethodLabel(r) {
 function paymentInformation(r) {
 
     if (r.paymentStatus === "paid") {
-
-        return `
-            <span class="tag b">
-                Payment verified
-            </span>
-        `;
+        return `<span class="tag b">Payment verified</span>`;
     }
 
     if (r.paymentMethod === "online") {
-
         return `
             <div style="margin-top:8px">
-
-                <span class="tag w">
-                    UPI verification pending
-                </span>
+                <span class="tag w">UPI verification pending</span>
 
                 ${
                     r.upiTransactionId
@@ -82,7 +65,6 @@ function paymentInformation(r) {
                                 Transaction ID:
                                 <b>${esc(r.upiTransactionId)}</b>
                             </div>
-
                             <div class="muted">
                                 Your payment details have been submitted.
                                 RentLoop will verify the payment manually.
@@ -94,16 +76,11 @@ function paymentInformation(r) {
                             </div>
                         `
                 }
-
             </div>
         `;
     }
 
-    return `
-        <span class="tag w">
-            Cash payment pending
-        </span>
-    `;
+    return `<span class="tag w">Cash payment pending</span>`;
 }
 
 
@@ -124,11 +101,9 @@ async function load() {
                     LABEL[r.status] || [r.status, ""];
 
                 const p = r.Product || r.product || {};
-
                 const review = r.Review || r.review;
 
                 return `
-
                     <div class="box">
 
                         <div class="row" style="align-items:center">
@@ -154,55 +129,37 @@ async function load() {
                                 </span>
 
                                 <div class="muted">
-
                                     Booking RL-${r.id}
                                     · ${r.units}
                                     ${esc(unitName(r.unitType, r.units))}
-
                                 </div>
 
                                 <div class="muted">
-
                                     ${fmtDate(r.startDate)}
                                     →
                                     Return by
                                     <b>${fmtDate(r.endDate)}</b>
-
                                 </div>
 
                                 <div class="muted">
-
                                     Payment method:
                                     <b>${esc(paymentMethodLabel(r))}</b>
-
                                 </div>
 
                                 <div style="margin-top:6px">
-
                                     ${paymentInformation(r)}
-
                                 </div>
 
                                 <div class="muted" style="margin-top:8px">
-
                                     Total:
                                     <b>${money(r.total)}</b>
-
                                     <br>
-
                                     Refundable deposit:
                                     ${money(r.deposit)}
-
-                                    ${
-                                        r.depositRefunded
-                                            ? " (Refunded)"
-                                            : ""
-                                    }
-
+                                    ${r.depositRefunded ? " (Refunded)" : ""}
                                 </div>
 
                             </div>
-
                         </div>
 
                         ${
@@ -214,7 +171,6 @@ async function load() {
                                 "cancelled"
                             ].includes(r.status)
                                 ? `
-
                                     <div style="margin-top:12px">
 
                                         <select
@@ -222,10 +178,7 @@ async function load() {
                                             data-p="${p.id}"
                                             style="width:auto"
                                         >
-
-                                            <option value="">
-                                                Rate this item
-                                            </option>
+                                            <option value="">Rate this item</option>
 
                                             ${[5, 4, 3, 2, 1].map((n) => `
                                                 <option value="${n}">
@@ -240,27 +193,29 @@ async function load() {
                                             placeholder="Write a short review (optional)"
                                             style="margin-top:6px"
                                         >
-
                                     </div>
-
                                 `
                                 : review
                                     ? `
                                         <div class="stars" style="margin-top:10px">
-
                                             ${stars(review.rating)}
-
-                                            <span class="muted">
-                                                Your rating
-                                            </span>
-
+                                            <span class="muted">Your rating</span>
                                         </div>
                                     `
                                     : ""
                         }
 
-                    </div>
+                        <div style="margin-top:14px">
+                            <button
+                                type="button"
+                                class="btn danger"
+                                data-delete-rental="${r.id}"
+                            >
+                                Delete Rental
+                            </button>
+                        </div>
 
+                    </div>
                 `;
 
             }).join("")
@@ -275,14 +230,51 @@ async function load() {
     } catch (e) {
 
         $("#list").innerHTML = `
-            <div class="empty">
-                ${esc(e.message)}
-            </div>
+            <div class="empty">${esc(e.message)}</div>
         `;
-
     }
-
 }
+
+
+/* =========================================
+   DELETE RENTAL
+========================================= */
+
+document.addEventListener("click", async (e) => {
+
+    const button = e.target.closest("[data-delete-rental]");
+
+    if (!button) return;
+
+    const rentalId = button.dataset.deleteRental;
+
+    const confirmed = confirm(
+        `Are you sure you want to delete booking RL-${rentalId}?`
+    );
+
+    if (!confirmed) return;
+
+    try {
+
+        button.disabled = true;
+        button.textContent = "Deleting...";
+
+        await api(`/api/bookings/${rentalId}`, {
+            method: "DELETE"
+        });
+
+        toast("Rental deleted successfully!");
+
+        await load();
+
+    } catch (err) {
+
+        toast(err.message);
+
+        button.disabled = false;
+        button.textContent = "Delete Rental";
+    }
+});
 
 
 /* =========================================
@@ -293,9 +285,7 @@ document.addEventListener("change", async (e) => {
 
     const select = e.target.closest("[data-rate]");
 
-    if (!select || !select.value) {
-        return;
-    }
+    if (!select || !select.value) return;
 
     try {
 
@@ -303,7 +293,6 @@ document.addEventListener("change", async (e) => {
             `/api/products/${select.dataset.p}/reviews`,
             {
                 method: "POST",
-
                 body: {
                     rentalId: select.dataset.rate,
                     rating: select.value,
@@ -321,9 +310,7 @@ document.addEventListener("change", async (e) => {
     } catch (err) {
 
         toast(err.message);
-
     }
-
 });
 
 
