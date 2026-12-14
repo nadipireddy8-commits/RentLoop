@@ -1,10 +1,14 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+
   <title>Rent My Product | RentLoop</title>
+
   <link rel="stylesheet" href="style.css">
+
   <style>
     .preview-grid {
       display: flex;
@@ -12,6 +16,7 @@
       gap: 10px;
       margin-top: 12px;
     }
+
     .preview-grid img {
       width: 100px;
       height: 100px;
@@ -19,53 +24,107 @@
       border-radius: 10px;
       border: 1px solid #ddd;
     }
+
     .upload-box {
       border: 1px dashed #aaa;
       padding: 15px;
       border-radius: 10px;
       margin: 10px 0;
     }
+
+    .upload-info {
+      font-size: 13px;
+      line-height: 1.6;
+      margin-top: 12px;
+    }
+
+    input[type="file"] {
+      max-width: 100%;
+    }
   </style>
+
 </head>
 
 <body>
+
 <div id="nav"></div>
 
 <div class="wrap" style="padding-top:18px">
 
+  <!-- INTRODUCTION -->
+
   <div class="box" style="text-align:center">
+
     <h1>Rent My Product</h1>
+
     <p class="muted">
       Have something you want to rent out?
       Submit your product details and our team will review it.
     </p>
 
     <div class="big" id="ph"></div>
-    <a class="btn" id="call">📞 Call us</a>
-    <a class="btn o" id="wa" target="_blank" rel="noopener">💬 WhatsApp us</a>
+
+    <a class="btn" id="call">
+      📞 Call us
+    </a>
+
+    <a class="btn o"
+       id="wa"
+       target="_blank"
+       rel="noopener">
+      💬 WhatsApp us
+    </a>
+
   </div>
 
+
+  <!-- PRODUCT SUBMISSION FORM -->
+
   <div class="box">
+
     <h2>Submit Your Product</h2>
 
     <form id="f" novalidate>
 
+      <!-- OWNER DETAILS -->
+
       <h3>Owner Details</h3>
 
       <label>Your Name *</label>
-      <input id="name" maxlength="60" required>
+
+      <input
+        id="name"
+        maxlength="60"
+        required
+      >
 
       <label>Mobile Number *</label>
-      <input id="phone" inputmode="numeric" maxlength="14" required>
+
+      <input
+        id="phone"
+        inputmode="numeric"
+        maxlength="14"
+        required
+      >
+
+
+      <!-- PRODUCT DETAILS -->
 
       <h3>Product Details</h3>
 
       <label>Product Name *</label>
-      <input id="itemName" maxlength="100" required
-        placeholder="Example: DSLR Camera">
+
+      <input
+        id="itemName"
+        maxlength="100"
+        required
+        placeholder="Example: DSLR Camera"
+      >
 
       <label>Category</label>
+
       <select id="category">
+
         <option>Clothes</option>
         <option>Electronics</option>
         <option>College</option>
@@ -73,72 +132,139 @@
         <option>Outdoor</option>
         <option>Tools</option>
         <option>Other</option>
+
       </select>
 
       <label>Description</label>
-      <textarea id="description" rows="3"></textarea>
+
+      <textarea
+        id="description"
+        rows="3">
+      </textarea>
+
 
       <div class="row">
+
         <div>
+
           <label>Actual Product Price ₹ *</label>
-          <input id="actualPrice" type="number" min="1" required>
+
+          <input
+            id="actualPrice"
+            type="number"
+            min="1"
+            required
+          >
+
         </div>
+
         <div>
+
           <label>Expected Rent ₹ *</label>
-          <input id="rentPrice" type="number" min="1" required>
+
+          <input
+            id="rentPrice"
+            type="number"
+            min="1"
+            required
+          >
+
         </div>
+
       </div>
 
+
       <div class="row">
+
         <div>
+
           <label>Rent Duration</label>
+
           <select id="durationUnit">
+
             <option value="day">Per Day</option>
             <option value="week">Per Week</option>
             <option value="month">Per Month</option>
+
           </select>
+
         </div>
 
         <div>
+
           <label>Refundable Deposit ₹</label>
-          <input id="deposit" type="number" min="0" value="0">
+
+          <input
+            id="deposit"
+            type="number"
+            min="0"
+            value="0"
+          >
+
         </div>
+
       </div>
 
+
       <div class="row">
+
         <div>
+
           <label>Condition</label>
+
           <select id="condition">
+
             <option value="new">New</option>
             <option value="good" selected>Good</option>
             <option value="fair">Fair</option>
+
           </select>
+
         </div>
 
         <div>
+
           <label>City *</label>
-          <input id="city" required>
+
+          <input
+            id="city"
+            required
+          >
+
         </div>
+
       </div>
 
+
       <label>Area / Landmark</label>
+
       <input id="area">
+
+
+      <!-- PRODUCT PHOTOS -->
 
       <h3>Product Photos</h3>
 
       <div class="upload-box">
-        <label>📷 Take Photos Using Camera</label>
+
+        <label>
+          📷 Take Photos Using Camera
+        </label>
+
         <input
           type="file"
           id="cameraFiles"
           accept="image/*"
           capture="environment"
-          multiple
         >
 
         <br><br>
 
-        <label>📁 Upload Photos From Files</label>
+
+        <label>
+          📁 Upload Photos From Mobile or Laptop
+        </label>
+
         <input
           type="file"
           id="fileImages"
@@ -148,30 +274,98 @@
 
         <br><br>
 
-        <label>🔗 Or Add Image Links (one per line)</label>
-        <textarea id="imageLinks" rows="3"
-          placeholder="https://example.com/image.jpg"></textarea>
 
-        <div id="preview" class="preview-grid"></div>
-        <p class="muted">Maximum 5 photos. Each uploaded photo must be under 1.5 MB.</p>
+        <label>
+          🔗 Or Add Image Links (one per line)
+        </label>
+
+        <textarea
+          id="imageLinks"
+          rows="3"
+          placeholder="https://example.com/image.jpg">
+        </textarea>
+
+
+        <!-- IMAGE PREVIEW -->
+
+        <div
+          id="preview"
+          class="preview-grid">
+        </div>
+
+
+        <!-- UPDATED IMAGE LIMIT INFORMATION -->
+
+        <div class="upload-info muted">
+
+          <strong>Photo Upload Guidelines</strong>
+
+          <br>
+
+          • Maximum 5 photos allowed.
+
+          <br>
+
+          • Original images up to 20 MB are accepted.
+
+          <br>
+
+          • Images are automatically compressed before uploading.
+
+          <br>
+
+          • No need to resize your mobile camera photos manually.
+
+          <br>
+
+          • Supported formats depend on your browser's image decoding support.
+
+        </div>
+
       </div>
 
+
+      <!-- ADDITIONAL INFORMATION -->
+
       <label>Additional Information</label>
-      <textarea id="note" rows="3" maxlength="500"></textarea>
+
+      <textarea
+        id="note"
+        rows="3"
+        maxlength="500">
+      </textarea>
 
       <br>
 
-      <button class="btn full" id="go" type="submit">
+
+      <!-- SUBMIT BUTTON -->
+
+      <button
+        class="btn full"
+        id="go"
+        type="submit">
+
         Submit Product for Review
+
       </button>
 
-      <div id="msg" class="msg"></div>
+
+      <div
+        id="msg"
+        class="msg">
+      </div>
 
     </form>
+
   </div>
+
 </div>
 
+
+<!-- SCRIPTS -->
+
 <script src="app.js"></script>
-<script src="lend.js"></script>
+<script src="lend.js?v=2"></script>
+
 </body>
 </html>
