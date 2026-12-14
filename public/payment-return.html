@@ -2,55 +2,74 @@
 <html lang="en">
 
 <head>
+
     <meta charset="UTF-8">
 
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta
+        name="viewport"
+        content="width=device-width, initial-scale=1"
+    >
 
     <title>Payment Status | RentLoop</title>
 
     <link rel="stylesheet" href="style.css">
+
 </head>
 
 <body>
 
     <div id="nav"></div>
 
-    <main class="wrap" style="padding-top:40px; padding-bottom:40px;">
+    <main
+        class="wrap"
+        style="padding-top:30px"
+    >
 
-        <div class="box" style="max-width:550px; margin:40px auto; text-align:center;">
+        <div
+            class="box"
+            style="
+                max-width:620px;
+                margin:30px auto;
+                text-align:center;
+            "
+        >
 
-            <div id="paymentIcon" style="font-size:55px; margin-bottom:15px;">
-                ⏳
+            <div style="font-size:42px">
+                📱
             </div>
 
-            <h2 id="paymentTitle">
-                Verifying your payment...
-            </h2>
+            <h2>UPI Payment Status</h2>
 
-            <p id="paymentMessage" class="muted">
-                Please wait while RentLoop confirms your payment with Cashfree.
+            <p class="muted">
+
+                If you have completed your UPI payment,
+                submit your transaction ID on the booking page.
+
+                RentLoop will manually verify your payment
+                before confirming your booking.
+
             </p>
 
-            <div id="paymentDetails" class="booking-note" style="margin-top:20px; display:none;">
-            </div>
+            <a
+                href="/rentals.html"
+                class="btn full"
+            >
+                Go to My Rentals
+            </a>
 
-            <div id="paymentActions" style="margin-top:25px;">
-
-                <a href="/rentals.html" class="btn full">
-                    Go to My Rentals
-                </a>
-
-            </div>
+            <a
+                href="/"
+                class="btn g full"
+                style="margin-top:12px"
+            >
+                Back to Home
+            </a>
 
         </div>
 
     </main>
 
-    <!-- RentLoop application utilities and authentication -->
     <script src="app.js"></script>
-
-    <!-- Cashfree payment return verification -->
-    <script src="payment-return.js"></script>
 
 </body>
 

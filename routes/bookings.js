@@ -1,988 +1,869 @@
-// Booking + payment (Cashfree)
-// Includes customer booking and admin booking management.
-
 const router = require("express").Router();
-const crypto = require("crypto");
 const { Op } = require("sequelize");
 
 const {
-  sequelize,
-  Product,
-  Rental,
-  User,
-  Review
+    sequelize,
+    Product,
+    Rental,
+    User,
+    Review
 } = require("../models");
 
 const {
-  HttpError,
-  wrap,
-  auth,
-  admin,
-  cleanPhone
+    HttpError,
+    wrap,
+    auth,
+    admin,
+    cleanPhone
 } = require("../middleware");
 
 const notify = require("../notify");
 
+
+// =========================================
+// CONFIGURATION
+// =========================================
+
 const UNIT_DAYS = {
-  day: 1,
-  week: 7,
-  month: 30
+    day: 1,
+    week: 7,
+    month: 30
 };
 
 const HOLD_MINUTES = 10;
+const UPI_HOLD_HOURS = 24;
 const COD_HOLD_HOURS = 24;
 
-const today = () =>
-  new Date(Date.now() + 5.5 * 3600e3)
-    .toISOString()
-    .slice(0, 10);
+const UPI_ID = "6305077389@ptaxis";
+const UPI_QR_URL = "/images/rentloop-upi-qr.jpeg";
 
-const addDays = (s, n) =>
-  new Date(
-    new Date(s + "T00:00:00Z").getTime() + n * 864e5
-  )
-    .toISOString()
-    .slice(0, 10);
 
-// Dates already booked or held
-const busyWhere = (productId, start, end) => ({
-  ProductId: productId,
-  startDate: { [Op.lte]: end },
-  endDate: { [Op.gte]: start },
+// =========================================
+// DATE HELPERS
+// =========================================
 
-  [Op.or]: [
-    { status: "active" },
-    {
-      status: {
-        [Op.in]: ["pending", "reserved"]
-      },
-      holdExpires: { [Op.gt]: new Date() }
-    }
-  ]
-});
+function today() {
+    const parts = new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Asia/Kolkata",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit"
+    }).formatToParts(new Date());
 
-// Calculate booking price on the server
-function price(product, units, startDate) {
-  units = Math.floor(Number(units));
+    const values = {};
 
-  if (
-    !(units >= product.minUnits && units <= product.maxUnits)
-  ) {
-    throw new HttpError(
-      400,
-      `Choose between ${product.minUnits} and ${product.maxUnits} ${product.durationUnit}s`
-    );
-  }
+    parts.forEach(part => {
+        values[part.type] = part.value;
+    });
 
-  if (
-    !/^\d{4}-\d{2}-\d{2}$/.test(startDate || "") ||
-    startDate < today() ||
-    startDate > addDays(today(), 60)
-  ) {
-    throw new HttpError(
-      400,
-      "Pick a start date within the next 60 days"
-    );
-  }
-
-  const endDate = addDays(
-    startDate,
-    units * UNIT_DAYS[product.durationUnit]
-  );
-
-  const rentAmount = Math.round(
-    product.rentPrice * units
-  );
-
-  const commissionAmount = Math.round(
-    (rentAmount * product.commissionPct) / 100
-  );
-
-  return {
-    units,
-    startDate,
-    endDate,
-    rentAmount,
-    deposit: product.deposit,
-    total: rentAmount + product.deposit,
-    commissionPct: product.commissionPct,
-    commissionAmount,
-    ownerPayout: rentAmount - commissionAmount
-  };
+    return new Date(Date.UTC(
+        Number(values.year),
+        Number(values.month) - 1,
+        Number(values.day)
+    ));
 }
 
-// Price quote
-router.post("/quote", wrap(async (req, res) => {
-  const p = await Product.findOne({
-    where: {
-      id: req.body.productId,
-      status: "available"
-    }
-  });
-
-  if (!p) {
-    throw new HttpError(404, "Item not found");
-  }
-
-  const q = price(
-    p,
-    req.body.units,
-    req.body.startDate
-  );
-
-  const clash = await Rental.count({
-    where: busyWhere(
-      p.id,
-      q.startDate,
-      q.endDate
-    )
-  });
-
-  res.json({
-    units: q.units,
-    startDate: q.startDate,
-    endDate: q.endDate,
-    rentAmount: q.rentAmount,
-    deposit: q.deposit,
-    total: q.total,
-    available: !clash
-  });
-}));
-
-// Create booking
-router.post("/", auth, wrap(async (req, res) => {
-  const phone = cleanPhone(req.body.phone);
-
-  if (!phone) {
-    throw new HttpError(
-      400,
-      "Enter a valid 10-digit mobile number for booking updates"
-    );
-  }
-
-  const method =
-    req.body.method === "cod" ? "cod" : "online";
-
-  if (
-    method === "online" &&
-    !(process.env.CASHFREE_APP_ID &&
-      process.env.CASHFREE_SECRET_KEY)
-  ) {
-    throw new HttpError(
-      503,
-      "Online payment is not available right now. Choose Cash on Delivery or contact us."
-    );
-  }
-
-  const user = await User.findByPk(req.user.id);
-
-  if (!user) {
-    throw new HttpError(401, "Please login again");
-  }
-
-  const pendingCount = await Rental.count({
-    where: {
-      UserId: user.id,
-      status: {
-        [Op.in]: ["pending", "reserved"]
-      },
-      holdExpires: {
-        [Op.gt]: new Date()
-      }
-    }
-  });
-
-  if (pendingCount >= 3) {
-    throw new HttpError(
-      429,
-      "You already have pending bookings. Please wait for them to be confirmed or expire."
-    );
-  }
-
-  const rental = await sequelize.transaction(async (t) => {
-    const p = await Product.findByPk(
-      req.body.productId,
-      {
-        transaction: t,
-        lock: t.LOCK.UPDATE
-      }
-    );
-
-    if (!p || p.status !== "available") {
-      throw new HttpError(404, "Item not available");
-    }
-
-    const q = price(
-      p,
-      req.body.units,
-      req.body.startDate
-    );
-
-    const clash = await Rental.count({
-      where: busyWhere(
-        p.id,
-        q.startDate,
-        q.endDate
-      ),
-      transaction: t
-    });
-
-    if (clash) {
-      throw new HttpError(
-        409,
-        "Sorry, these dates were just booked. Try different dates."
-      );
-    }
-
-    return Rental.create({
-      ...q,
-      unitType: p.durationUnit,
-
-      status:
-        method === "cod" ? "reserved" : "pending",
-
-      paymentMethod: method,
-
-      ProductId: p.id,
-      UserId: user.id,
-
-      holdExpires: new Date(
-        Date.now() +
-        (
-          method === "cod"
-            ? COD_HOLD_HOURS * 3600e3
-            : HOLD_MINUTES * 60000
-        )
-      )
-    }, {
-      transaction: t
-    });
-  });
-
-  if (user.phone !== phone) {
-    await user.update({ phone });
-  }
-
-  // Cash on delivery
-  if (method === "cod") {
-    Product.findByPk(rental.ProductId)
-      .then((p) =>
-        notify.bookingRequested(rental, p, user)
-      )
-      .catch((e) =>
-        console.error("[notify]", e.message)
-      );
-
-    return res.status(201).json({
-      rentalId: rental.id,
-      cod: true
-    });
-  }
-
-  // Create Cashfree payment order
-  try {
-    const baseUrl =
-      process.env.CASHFREE_ENV === "production"
-        ? "https://api.cashfree.com/pg"
-        : "https://sandbox.cashfree.com/pg";
-
-    const appUrl =
-      (process.env.CLIENT_URL || "").replace(/\/$/, "");
-
-    if (!appUrl) {
-      throw new Error("CLIENT_URL is not configured");
-    }
-
-    const cashfreeOrderId =
-      `RL_${rental.id}_${Date.now()}`;
-
-    const response = await fetch(
-      `${baseUrl}/orders`,
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Accept: "application/json",
-          "x-client-id": process.env.CASHFREE_APP_ID,
-          "x-client-secret": process.env.CASHFREE_SECRET_KEY,
-          "x-api-version": "2025-01-01"
-        },
-        body: JSON.stringify({
-          order_id: cashfreeOrderId,
-          order_amount: Number(
-            Number(rental.total).toFixed(2)
-          ),
-          order_currency: "INR",
-
-          customer_details: {
-            customer_id: `rentloop_${user.id}`.slice(0, 50),
-            customer_name: String(
-              user.name || "RentLoop Customer"
-            ).slice(0, 100),
-            customer_email: user.email,
-            customer_phone: phone
-          },
-
-          order_meta: {
-            return_url:
-              `${appUrl}/payment-return.html?order_id={order_id}`,
-            notify_url:
-              `${appUrl}/api/bookings/webhook`
-          },
-
-          order_note: `RentLoop booking RL-${rental.id}`
-        })
-      }
-    );
-
-    const payload = await response.json().catch(() => ({}));
-
-    if (!response.ok || !payload.payment_session_id) {
-      console.error(
-        "Cashfree order create failed:",
-        response.status,
-        payload
-      );
-
-      throw new Error(
-        payload.message || `Cashfree API ${response.status}`
-      );
-    }
-
-    await rental.update({
-      razorpayOrderId: cashfreeOrderId
-    });
-
-    return res.status(201).json({
-      rentalId: rental.id,
-      orderId: cashfreeOrderId,
-      paymentSessionId: payload.payment_session_id,
-      cashfreeMode:
-        process.env.CASHFREE_ENV === "production"
-          ? "production"
-          : "sandbox",
-      holdMinutes: HOLD_MINUTES
-    });
-
-  } catch (e) {
-    console.error(
-      "Cashfree order create failed:",
-      e.message
-    );
-
-    await rental.update({
-      status: "cancelled"
-    });
-
-    throw new HttpError(
-      502,
-      "Cashfree could not create the payment. Please try again."
-    );
-  }
-}));
-
-// Get Cashfree order details from the server
-async function getCashfreeOrder(orderId) {
-  const baseUrl =
-    process.env.CASHFREE_ENV === "production"
-      ? "https://api.cashfree.com/pg"
-      : "https://sandbox.cashfree.com/pg";
-
-  const response = await fetch(
-    `${baseUrl}/orders/${encodeURIComponent(orderId)}`,
-    {
-      headers: {
-        Accept: "application/json",
-        "x-client-id": process.env.CASHFREE_APP_ID,
-        "x-client-secret": process.env.CASHFREE_SECRET_KEY,
-        "x-api-version": "2025-01-01"
-      }
-    }
-  );
-
-  const data = await response.json().catch(() => ({}));
-
-  if (!response.ok) {
-    console.error(
-      "Cashfree fetch order failed:",
-      response.status,
-      data
-    );
-
-    throw new HttpError(
-      502,
-      "Unable to verify payment with Cashfree"
-    );
-  }
-
-  return data;
+function addDays(date, days) {
+    const result = new Date(date);
+    result.setUTCDate(result.getUTCDate() + days);
+    return result;
 }
 
-// Get successful Cashfree payment
-async function getSuccessfulCashfreePayment(orderId) {
-  const baseUrl =
-    process.env.CASHFREE_ENV === "production"
-      ? "https://api.cashfree.com/pg"
-      : "https://sandbox.cashfree.com/pg";
-
-  const response = await fetch(
-    `${baseUrl}/orders/${encodeURIComponent(orderId)}/payments`,
-    {
-      headers: {
-        Accept: "application/json",
-        "x-client-id": process.env.CASHFREE_APP_ID,
-        "x-client-secret": process.env.CASHFREE_SECRET_KEY,
-        "x-api-version": "2025-01-01"
-      }
-    }
-  );
-
-  const payments = await response.json().catch(() => []);
-
-  if (!response.ok || !Array.isArray(payments)) {
-    throw new HttpError(
-      502,
-      "Unable to verify payment details with Cashfree"
-    );
-  }
-
-  return payments.find(
-    (p) => p.payment_status === "SUCCESS"
-  ) || null;
+function addMinutes(date, minutes) {
+    return new Date(date.getTime() + minutes * 60000);
 }
 
-// Confirm payment only after verifying with Cashfree
-async function confirmPayment(orderId) {
-  const rental = await Rental.findOne({
-    where: {
-      razorpayOrderId: orderId
+function addHours(date, hours) {
+    return new Date(date.getTime() + hours * 60 * 60000);
+}
+
+function formatDate(date) {
+    return date.toISOString().slice(0, 10);
+}
+
+
+// =========================================
+// PRODUCT VALIDATION
+// =========================================
+
+async function getProduct(productId) {
+    const product = await Product.findByPk(productId);
+
+    if (!product) {
+        throw new HttpError(404, "Product not found.");
     }
-  });
-
-  if (!rental) {
-    throw new HttpError(404, "Booking not found");
-  }
-
-  if (
-    rental.paymentStatus === "paid" &&
-    rental.razorpayPaymentId
-  ) {
-    return rental;
-  }
-
-  const order = await getCashfreeOrder(orderId);
-
-  if (order.order_status !== "PAID") {
-    return rental;
-  }
-
-  const successfulPayment =
-    await getSuccessfulCashfreePayment(orderId);
-
-  if (!successfulPayment) {
-    throw new HttpError(
-      409,
-      "Cashfree has not confirmed a successful payment yet"
-    );
-  }
-
-  const paidAmount = Number(order.order_amount);
-  const expectedAmount =
-    Number(Number(rental.total).toFixed(2));
-
-  if (
-    order.order_currency !== "INR" ||
-    Math.abs(paidAmount - expectedAmount) > 0.009
-  ) {
-    throw new HttpError(
-      400,
-      "Payment amount does not match this booking"
-    );
-  }
-
-  const paymentId =
-    String(successfulPayment.cf_payment_id);
-
-  const result = await sequelize.transaction(async (t) => {
-    const locked = await Rental.findOne({
-      where: {
-        id: rental.id
-      },
-      transaction: t,
-      lock: t.LOCK.UPDATE
-    });
 
     if (
-      locked.paymentStatus === "paid" &&
-      locked.razorpayPaymentId
+        product.status &&
+        String(product.status).toLowerCase() !== "available"
     ) {
-      return {
-        rental: locked,
-        first: false
-      };
+        throw new HttpError(400, "This product is not available.");
     }
 
-    let status = "active";
+    return product;
+}
 
-    if (locked.status === "expired") {
-      const clash = await Rental.count({
-        where: {
-          ...busyWhere(
-            locked.ProductId,
-            locked.startDate,
-            locked.endDate
-          ),
-          id: {
-            [Op.ne]: locked.id
-          }
-        },
-        transaction: t
-      });
 
-      if (clash) {
-        status = "refund_due";
-      }
-    }
+// =========================================
+// BOOKING CONFLICT CHECK
+// =========================================
 
-    await locked.update({
-      status,
-      paymentStatus: "paid",
-      razorpayPaymentId: paymentId,
-      paidAt: new Date()
-    }, {
-      transaction: t
-    });
-
+function busyWhere(productId, startDate, endDate) {
     return {
-      rental: locked,
-      first: true
-    };
-  });
+        productId,
 
-  if (
-    result.first &&
-    result.rental.status === "active"
-  ) {
-    Promise.all([
-      Product.findByPk(result.rental.ProductId),
-      User.findByPk(result.rental.UserId)
-    ])
-      .then(([p, u]) =>
-        notify.bookingConfirmed(result.rental, p, u)
-      )
-      .catch((e) =>
-        console.error("[notify]", e.message)
-      );
-  }
-
-  if (result.rental.status === "refund_due") {
-    console.error(
-      `REFUND NEEDED: booking RL-${result.rental.id}, Cashfree payment ${paymentId}`
-    );
-  }
-
-  return result.rental;
-}
-
-// Cancel a pending/unpaid booking
-router.post("/:id/cancel", auth, wrap(async (req, res) => {
-  const rental = await Rental.findByPk(req.params.id);
-
-  if (!rental) {
-    throw new HttpError(404, "Booking not found");
-  }
-
-  if (rental.UserId !== req.user.id) {
-    throw new HttpError(403, "This booking is not yours");
-  }
-
-  if (rental.paymentStatus === "paid") {
-    throw new HttpError(
-      400,
-      "Cannot cancel a booking that has already been paid"
-    );
-  }
-
-  if (
-    rental.status !== "pending" &&
-    rental.status !== "reserved"
-  ) {
-    throw new HttpError(
-      400,
-      "Only pending or reserved bookings can be cancelled"
-    );
-  }
-
-  if (rental.razorpayOrderId) {
-    try {
-      const order = await getCashfreeOrder(
-        rental.razorpayOrderId
-      );
-
-      if (order.order_status === "PAID") {
-        throw new HttpError(
-          400,
-          "Payment has already been received for this booking"
-        );
-      }
-    } catch (e) {
-      if (e instanceof HttpError) {
-        throw e;
-      }
-
-      console.error(
-        "Cashfree verification skipped during cancel:",
-        e.message
-      );
-    }
-  }
-
-  await rental.update({
-    status: "cancelled",
-    paymentStatus: "unpaid"
-  });
-
-  res.json({
-    message: "Booking cancelled",
-    rentalId: rental.id
-  });
-}));
-
-// Verify Cashfree order after customer returns from checkout
-router.post("/verify", auth, wrap(async (req, res) => {
-  const orderId = String(req.body.order_id || "");
-
-  if (!orderId) {
-    throw new HttpError(
-      400,
-      "Missing Cashfree order ID"
-    );
-  }
-
-  const owned = await Rental.findOne({
-    where: {
-      razorpayOrderId: orderId,
-      UserId: req.user.id
-    }
-  });
-
-  if (!owned) {
-    throw new HttpError(
-      403,
-      "This booking is not yours"
-    );
-  }
-
-  const r = await confirmPayment(orderId);
-
-  res.json({
-    status: r.status,
-    paymentStatus: r.paymentStatus,
-    rentalId: r.id
-  });
-}));
-
-// Cashfree webhook
-async function webhook(req, res) {
-  try {
-    const signature =
-      req.headers["x-webhook-signature"];
-
-    const timestamp =
-      req.headers["x-webhook-timestamp"];
-
-    const secret =
-      process.env.CASHFREE_WEBHOOK_SECRET;
-
-    if (
-      !signature ||
-      !timestamp ||
-      !secret ||
-      !Buffer.isBuffer(req.body)
-    ) {
-      return res.status(400).end();
-    }
-
-    const expected = crypto
-      .createHmac("sha256", secret)
-      .update(
-        String(timestamp) + req.body.toString("utf8")
-      )
-      .digest("base64");
-
-    if (!safeEqual(expected, signature)) {
-      return res.status(400).end();
-    }
-
-    const event = JSON.parse(
-      req.body.toString("utf8")
-    );
-
-    const orderId =
-      event?.data?.order?.order_id ||
-      event?.data?.order_id;
-
-    if (orderId) {
-      if (event.type === "PAYMENT_SUCCESS_WEBHOOK") {
-        await confirmPayment(orderId);
-      } else if (
-        event.type === "PAYMENT_FAILED_WEBHOOK" ||
-        event.type === "PAYMENT_CANCELLED_WEBHOOK"
-      ) {
-        const rental = await Rental.findOne({
-          where: {
-            razorpayOrderId: orderId,
-            status: {
-              [Op.in]: ["pending", "reserved"]
-            },
-            paymentStatus: "unpaid"
-          }
-        });
-
-        if (rental) {
-          await rental.update({
-            status: "cancelled",
-            paymentStatus: "unpaid"
-          });
-
-          console.log(
-            `[webhook] Booking RL-${rental.id} cancelled due to ${event.type}`
-          );
-        }
-      }
-    }
-
-    return res.json({
-      ok: true
-    });
-
-  } catch (e) {
-    console.error(
-      "Cashfree webhook error:",
-      e.message
-    );
-
-    return res.status(500).end();
-  }
-}
-
-// Safe string comparison
-const safeEqual = (a, b) => {
-  const x = Buffer.from(String(a));
-  const y = Buffer.from(String(b));
-
-  return (
-    x.length === y.length &&
-    crypto.timingSafeEqual(x, y)
-  );
-};
-
-// Customer booking history
-router.get("/mine", auth, wrap(async (req, res) => {
-  const rows = await Rental.findAll({
-    where: {
-      UserId: req.user.id,
-      status: {
-        [Op.in]: [
-          "pending",
-          "reserved",
-          "active",
-          "returned",
-          "closed",
-          "refund_due",
-          "cancelled",
-          "expired"
-        ]
-      }
-    },
-
-    order: [["createdAt", "DESC"]],
-
-    attributes: {
-      exclude: [
-        "razorpayPaymentId",
-        "commissionPct",
-        "commissionAmount",
-        "ownerPayout"
-      ]
-    },
-
-    include: [
-      {
-        model: Product,
-        attributes: [
-          "id",
-          "title",
-          "images",
-          "city",
-          "area"
-        ]
-      },
-
-      {
-        model: Review,
-        attributes: ["rating"]
-      }
-    ]
-  });
-
-  res.json(rows);
-}));
-
-// ---------- ADMIN BOOKING MANAGEMENT ----------
-
-// View all bookings
-router.get("/admin/all", auth, admin, wrap(async (req, res) => {
-  res.json(
-    await Rental.findAll({
-      where: {
         status: {
-          [Op.ne]: "pending"
-        }
-      },
-
-      order: [["createdAt", "DESC"]],
-
-      limit: 300,
-
-      include: [
-        {
-          model: Product,
-          attributes: [
-            "title",
-            "ownerName",
-            "ownerPhone"
-          ]
-        },
-
-        {
-          model: User,
-          attributes: [
-            "name",
-            "email",
-            "phone"
-          ]
-        }
-      ]
-    })
-  );
-}));
-
-// Admin updates booking
-router.put("/admin/:id", auth, admin, wrap(async (req, res) => {
-  const r = await Rental.findByPk(req.params.id);
-
-  if (!r) {
-    throw new HttpError(
-      404,
-      "Booking not found"
-    );
-  }
-
-  const {
-    status,
-    paymentStatus
-  } = req.body;
-
-  const data = {};
-
-  if (status) {
-    if (
-      ![
-        "active",
-        "returned",
-        "closed",
-        "cancelled"
-      ].includes(status)
-    ) {
-      throw new HttpError(
-        400,
-        "Invalid status"
-      );
-    }
-
-    data.status = status;
-
-    if (status === "closed") {
-      data.depositRefunded =
-        !!req.body.depositRefunded;
-
-      data.paymentStatus = "paid";
-
-      if (!r.paidAt) {
-        data.paidAt = new Date();
-      }
-    }
-  }
-
-  if (paymentStatus === "paid") {
-    data.paymentStatus = "paid";
-
-    if (!r.paidAt) {
-      data.paidAt = new Date();
-    }
-  }
-
-  if (req.body.damageNote) {
-    data.damageNote =
-      String(req.body.damageNote).slice(0, 500);
-  }
-
-  const wasClosed = r.status === "closed";
-  const wasReserved = r.status === "reserved";
-
-  await r.update(data);
-
-  if (status === "closed" && !wasClosed) {
-    await Product.increment(
-      "timesRented",
-      {
-        by: 1,
-        where: {
-          id: r.ProductId
-        }
-      }
-    );
-  }
-
-  if (status === "active" && wasReserved) {
-    Promise.all([
-      Product.findByPk(r.ProductId),
-      User.findByPk(r.UserId)
-    ])
-      .then(([p, u]) =>
-        notify.bookingConfirmed(r, p, u)
-      )
-      .catch((e) =>
-        console.error("[notify]", e.message)
-      );
-  }
-
-  res.json(r);
-}));
-
-// Expire unpaid holds
-const expireHolds = () =>
-  Rental.update(
-    {
-      status: "expired"
-    },
-    {
-      where: {
-        status: {
-          [Op.in]: ["pending", "reserved"]
+            [Op.in]: ["pending", "reserved", "active"]
         },
 
         holdExpires: {
-          [Op.lt]: new Date()
+            [Op.or]: [
+                { [Op.gte]: new Date() },
+                { [Op.is]: null }
+            ]
+        },
+
+        startDate: {
+            [Op.lte]: endDate
+        },
+
+        endDate: {
+            [Op.gte]: startDate
         }
-      }
+    };
+}
+
+
+// =========================================
+// PRICE CALCULATION
+// =========================================
+
+function calculatePrice(product, units, startDate) {
+    const unitType = product.durationUnit || "day";
+    const daysPerUnit = UNIT_DAYS[unitType];
+
+    if (!daysPerUnit) {
+        throw new HttpError(400, "Invalid rental duration.");
     }
-  );
+
+    units = Number(units);
+
+    if (!Number.isInteger(units) || units < 1) {
+        throw new HttpError(400, "Enter a valid rental duration.");
+    }
+
+    const minUnits = Number(product.minUnits || 1);
+    const maxUnits = Number(product.maxUnits || 30);
+
+    if (units < minUnits) {
+        throw new HttpError(
+            400,
+            `Minimum rental duration is ${minUnits} ${unitType}(s).`
+        );
+    }
+
+    if (units > maxUnits) {
+        throw new HttpError(
+            400,
+            `Maximum rental duration is ${maxUnits} ${unitType}(s).`
+        );
+    }
+
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(
+        String(startDate)
+    );
+
+    if (!match) {
+        throw new HttpError(400, "Invalid start date.");
+    }
+
+    const year = Number(match[1]);
+    const month = Number(match[2]);
+    const day = Number(match[3]);
+
+    const start = new Date(Date.UTC(year, month - 1, day));
+
+    if (
+        start.getUTCFullYear() !== year ||
+        start.getUTCMonth() !== month - 1 ||
+        start.getUTCDate() !== day
+    ) {
+        throw new HttpError(400, "Invalid start date.");
+    }
+
+    const currentDate = today();
+    const lastAllowedDate = addDays(currentDate, 60);
+
+    if (start < currentDate || start > lastAllowedDate) {
+        throw new HttpError(
+            400,
+            "Select a start date within the next 60 days."
+        );
+    }
+
+    const totalDays = units * daysPerUnit;
+    const end = addDays(start, totalDays - 1);
+
+    const rentPerUnit = Number(product.rentPrice);
+    const deposit = Number(product.deposit || 0);
+
+    if (!Number.isFinite(rentPerUnit) || rentPerUnit < 0) {
+        throw new HttpError(400, "Invalid rental price for this product.");
+    }
+
+    if (!Number.isFinite(deposit) || deposit < 0) {
+        throw new HttpError(400, "Invalid refundable deposit.");
+    }
+
+    const rentAmount = rentPerUnit * units;
+    const total = rentAmount + deposit;
+
+    const commissionPct = Number(product.commissionPct ?? 10);
+    const commissionAmount = rentAmount * commissionPct / 100;
+    const ownerPayout = rentAmount - commissionAmount;
+
+    return {
+        units,
+        unitType,
+        startDate: formatDate(start),
+        endDate: formatDate(end),
+        rentAmount,
+        deposit,
+        total,
+        commissionPct,
+        commissionAmount,
+        ownerPayout
+    };
+}
+
+
+// =========================================
+// GET BOOKING QUOTE
+// POST /api/bookings/quote
+// =========================================
+
+router.post(
+    "/quote",
+    wrap(async (req, res) => {
+        const {
+            productId,
+            units,
+            startDate
+        } = req.body;
+
+        if (!productId || !startDate) {
+            throw new HttpError(
+                400,
+                "Product and start date are required."
+            );
+        }
+
+        const product = await getProduct(productId);
+
+        const quote = calculatePrice(product, units, startDate);
+
+        const conflictingBooking = await Rental.findOne({
+            where: busyWhere(
+                product.id,
+                quote.startDate,
+                quote.endDate
+            )
+        });
+
+        res.json({
+            available: !conflictingBooking,
+            quote
+        });
+    })
+);
+
+
+// =========================================
+// CREATE BOOKING
+// POST /api/bookings
+// =========================================
+
+router.post(
+    "/",
+    auth,
+    wrap(async (req, res) => {
+        const {
+            productId,
+            units,
+            startDate,
+            paymentMethod,
+            phone
+        } = req.body;
+
+        if (!productId || !startDate) {
+            throw new HttpError(
+                400,
+                "Product and start date are required."
+            );
+        }
+
+        if (!["online", "cod"].includes(paymentMethod)) {
+            throw new HttpError(400, "Select a valid payment method.");
+        }
+
+        const product = await getProduct(productId);
+
+        const cleanedPhone = cleanPhone(phone || "");
+
+        if (!cleanedPhone) {
+            throw new HttpError(400, "Enter a valid phone number.");
+        }
+
+        const quote = calculatePrice(product, units, startDate);
+
+        const currentUser = await User.findByPk(req.user.id);
+
+        if (!currentUser) {
+            throw new HttpError(404, "User not found.");
+        }
+
+        const pendingCount = await Rental.count({
+            where: {
+                userId: req.user.id,
+                status: {
+                    [Op.in]: ["pending", "reserved"]
+                },
+                holdExpires: {
+                    [Op.gte]: new Date()
+                }
+            }
+        });
+
+        if (pendingCount >= 3) {
+            throw new HttpError(
+                400,
+                "You already have 3 active booking requests."
+            );
+        }
+
+        if (currentUser.phone !== cleanedPhone) {
+            currentUser.phone = cleanedPhone;
+            await currentUser.save();
+        }
+
+        const rental = await sequelize.transaction(
+            async transaction => {
+                await Product.findByPk(product.id, {
+                    transaction,
+                    lock: transaction.LOCK.UPDATE
+                });
+
+                const conflict = await Rental.findOne({
+                    where: busyWhere(
+                        product.id,
+                        quote.startDate,
+                        quote.endDate
+                    ),
+                    transaction
+                });
+
+                if (conflict) {
+                    throw new HttpError(
+                        409,
+                        "These dates are no longer available. Please select other dates."
+                    );
+                }
+
+                const now = new Date();
+                const isCOD = paymentMethod === "cod";
+
+                const holdExpires = isCOD
+                    ? addHours(now, COD_HOLD_HOURS)
+                    : addMinutes(now, HOLD_MINUTES);
+
+                return Rental.create({
+                    userId: currentUser.id,
+                    productId: product.id,
+
+                    ...quote,
+
+                    paymentMethod,
+                    paymentStatus: "unpaid",
+
+                    status: isCOD ? "reserved" : "pending",
+
+                    holdExpires
+                }, {
+                    transaction
+                });
+            }
+        );
+
+        if (paymentMethod === "cod") {
+            try {
+                await notify.bookingRequested(rental);
+            } catch (error) {
+                console.error("COD booking notification failed:", error);
+            }
+
+            return res.status(201).json({
+                success: true,
+                message: "Booking request created successfully.",
+                rentalId: rental.id,
+                total: rental.total,
+                paymentMethod: "cod",
+                status: rental.status
+            });
+        }
+
+        const amount = Number(rental.total).toFixed(2);
+
+        const upiLink =
+            `upi://pay?pa=${encodeURIComponent(UPI_ID)}` +
+            `&pn=${encodeURIComponent("RentLoop")}` +
+            `&am=${encodeURIComponent(amount)}` +
+            `&cu=INR` +
+            `&tn=${encodeURIComponent(`RentLoop Booking RL-${rental.id}`)}`;
+
+        return res.status(201).json({
+            success: true,
+            message: "Booking created. Complete your UPI payment.",
+            rentalId: rental.id,
+            total: rental.total,
+            paymentMethod: "online",
+            status: rental.status,
+            upiId: UPI_ID,
+            upiQrUrl: UPI_QR_URL,
+            upiLink,
+            holdMinutes: HOLD_MINUTES
+        });
+    })
+);
+
+
+// =========================================
+// SUBMIT UPI TRANSACTION ID
+// POST /api/bookings/:id/upi
+// =========================================
+
+router.post(
+    "/:id/upi",
+    auth,
+    wrap(async (req, res) => {
+        const transactionId = String(
+            req.body.transactionId || ""
+        ).trim();
+
+        if (
+            transactionId.length < 6 ||
+            transactionId.length > 100
+        ) {
+            throw new HttpError(
+                400,
+                "Enter a valid UPI transaction ID."
+            );
+        }
+
+        const rental = await Rental.findOne({
+            where: {
+                id: req.params.id,
+                userId: req.user.id
+            }
+        });
+
+        if (!rental) {
+            throw new HttpError(404, "Booking not found.");
+        }
+
+        if (rental.paymentMethod !== "online") {
+            throw new HttpError(
+                400,
+                "This booking does not use UPI payment."
+            );
+        }
+
+        if (rental.paymentStatus === "paid") {
+            throw new HttpError(
+                400,
+                "This booking is already marked as paid."
+            );
+        }
+
+        if (rental.status !== "pending") {
+            throw new HttpError(
+                400,
+                "This booking is no longer awaiting UPI payment."
+            );
+        }
+
+        rental.upiTransactionId = transactionId;
+        rental.holdExpires = addHours(new Date(), UPI_HOLD_HOURS);
+
+        await rental.save();
+
+        res.json({
+            success: true,
+            message: "Transaction ID submitted. Your payment will be verified by the admin.",
+            rentalId: rental.id,
+            paymentStatus: rental.paymentStatus,
+            status: rental.status
+        });
+    })
+);
+
+
+// =========================================
+// CUSTOMER BOOKINGS
+// GET /api/bookings/mine
+// =========================================
+
+router.get(
+    "/mine",
+    auth,
+    wrap(async (req, res) => {
+        const rentals = await Rental.findAll({
+            where: {
+                userId: req.user.id
+            },
+            include: [
+                {
+                    model: Product
+                },
+                {
+                    model: Review,
+                    required: false
+                }
+            ],
+            order: [
+                ["createdAt", "DESC"]
+            ]
+        });
+
+        res.json(rentals);
+    })
+);
+
+
+// =========================================
+// ADMIN: ALL BOOKINGS
+// GET /api/bookings/admin/all
+// =========================================
+
+router.get(
+    "/admin/all",
+    auth,
+    admin,
+    wrap(async (req, res) => {
+        const rentals = await Rental.findAll({
+            include: [
+                {
+                    model: Product
+                },
+                {
+                    model: User,
+                    attributes: [
+                        "id",
+                        "name",
+                        "email",
+                        "phone"
+                    ]
+                }
+            ],
+            order: [
+                ["createdAt", "DESC"]
+            ]
+        });
+
+        res.json(rentals);
+    })
+);
+
+
+// =========================================
+// ADMIN: UPDATE BOOKING
+// PUT /api/bookings/admin/:id
+// =========================================
+
+router.put(
+    "/admin/:id",
+    auth,
+    admin,
+    wrap(async (req, res) => {
+        const rental = await Rental.findByPk(req.params.id);
+
+        if (!rental) {
+            throw new HttpError(404, "Booking not found.");
+        }
+
+        const {
+            status,
+            paymentStatus,
+            damageNote,
+            depositRefunded
+        } = req.body;
+
+        if (damageNote !== undefined) {
+            rental.damageNote = String(damageNote).slice(0, 500);
+        }
+
+        if (depositRefunded !== undefined) {
+            rental.depositRefunded = Boolean(depositRefunded);
+        }
+
+        // PAYMENT VERIFICATION
+        if (paymentStatus !== undefined) {
+            if (!["paid", "unpaid"].includes(paymentStatus)) {
+                throw new HttpError(400, "Invalid payment status.");
+            }
+
+            if (paymentStatus === "paid") {
+
+                // UPI PAYMENT
+                if (rental.paymentMethod === "online") {
+                    if (!rental.upiTransactionId) {
+                        throw new HttpError(
+                            400,
+                            "Customer has not submitted a UPI transaction ID."
+                        );
+                    }
+
+                    if (rental.paymentStatus !== "paid") {
+                        rental.paymentStatus = "paid";
+                        rental.paidAt = new Date();
+
+                        const conflict = await Rental.findOne({
+                            where: {
+                                ...busyWhere(
+                                    rental.productId,
+                                    rental.startDate,
+                                    rental.endDate
+                                ),
+                                id: {
+                                    [Op.ne]: rental.id
+                                }
+                            }
+                        });
+
+                        if (conflict) {
+                            rental.status = "refund_due";
+                        } else if (rental.status === "pending") {
+                            rental.status = "active";
+                            rental.holdExpires = null;
+                        }
+                    }
+                }
+
+                // COD PAYMENT
+                else {
+                    if (
+                        rental.paymentMethod === "cod" &&
+                        !["active", "returned", "closed"].includes(
+                            rental.status
+                        )
+                    ) {
+                        throw new HttpError(
+                            400,
+                            "Confirm the COD booking before marking cash as collected."
+                        );
+                    }
+
+                    rental.paymentStatus = "paid";
+                    rental.paidAt = new Date();
+                }
+            } else {
+                rental.paymentStatus = "unpaid";
+                rental.paidAt = null;
+            }
+        }
+
+        // BOOKING STATUS UPDATES
+        if (status !== undefined) {
+            const allowedStatuses = [
+                "pending",
+                "reserved",
+                "active",
+                "returned",
+                "closed",
+                "cancelled",
+                "expired",
+                "refund_due"
+            ];
+
+            if (!allowedStatuses.includes(status)) {
+                throw new HttpError(400, "Invalid booking status.");
+            }
+
+            if (
+                rental.paymentMethod === "online" &&
+                status === "active" &&
+                rental.paymentStatus !== "paid"
+            ) {
+                throw new HttpError(
+                    400,
+                    "Verify the UPI payment before activating this booking."
+                );
+            }
+
+            if (
+                rental.paymentMethod === "online" &&
+                status === "active" &&
+                !rental.upiTransactionId
+            ) {
+                throw new HttpError(
+                    400,
+                    "A UPI transaction ID is required."
+                );
+            }
+
+            if (
+                rental.paymentMethod === "cod" &&
+                status === "active" &&
+                rental.status === "reserved"
+            ) {
+                rental.status = "active";
+                rental.holdExpires = null;
+            } else {
+                rental.status = status;
+            }
+
+            if (
+                ["returned", "closed", "cancelled", "expired"].includes(status)
+            ) {
+                rental.holdExpires = null;
+            }
+        }
+
+        await rental.save();
+
+        if (rental.status === "active") {
+            try {
+                await notify.bookingConfirmed(rental);
+            } catch (error) {
+                console.error(
+                    "Booking confirmation notification failed:",
+                    error
+                );
+            }
+        }
+
+        res.json({
+            success: true,
+            message: "Booking updated successfully.",
+            rental
+        });
+    })
+);
+
+
+// =========================================
+// ADMIN: DELETE BOOKING
+// DELETE /api/bookings/admin/:id
+// =========================================
+
+router.delete(
+    "/admin/:id",
+    auth,
+    admin,
+    wrap(async (req, res) => {
+        const rental = await Rental.findByPk(req.params.id);
+
+        if (!rental) {
+            throw new HttpError(404, "Booking not found.");
+        }
+
+        // Protect payment history
+        if (
+            rental.paymentStatus === "paid" ||
+            rental.paidAt ||
+            rental.upiTransactionId
+        ) {
+            throw new HttpError(
+                400,
+                "Cannot delete a booking with payment history."
+            );
+        }
+
+        // Only inactive bookings can be deleted
+        if (
+            !["pending", "reserved", "cancelled", "expired"].includes(
+                rental.status
+            )
+        ) {
+            throw new HttpError(
+                400,
+                "Only pending, reserved, cancelled or expired bookings can be deleted."
+            );
+        }
+
+        // Protect bookings that have reviews
+        const review = await Review.findOne({
+            where: {
+                RentalId: rental.id
+            }
+        });
+
+        if (review) {
+            throw new HttpError(
+                400,
+                "Cannot delete a booking with review history."
+            );
+        }
+
+        await rental.destroy();
+
+        res.json({
+            success: true,
+            message: "Booking deleted successfully."
+        });
+    })
+);
+
+
+// =========================================
+// RELEASE EXPIRED BOOKING HOLDS
+// =========================================
+
+async function expireHolds() {
+    const now = new Date();
+
+    try {
+        const expiredRentals = await Rental.findAll({
+            where: {
+                status: {
+                    [Op.in]: ["pending", "reserved"]
+                },
+                holdExpires: {
+                    [Op.lt]: now
+                }
+            }
+        });
+
+        for (const rental of expiredRentals) {
+            if (
+                rental.paymentMethod === "online" &&
+                rental.upiTransactionId
+            ) {
+                const verificationDeadline = addHours(
+                    rental.updatedAt || rental.createdAt,
+                    UPI_HOLD_HOURS
+                );
+
+                if (verificationDeadline > now) {
+                    continue;
+                }
+            }
+
+            rental.status = "expired";
+            rental.holdExpires = null;
+
+            await rental.save();
+        }
+    } catch (error) {
+        console.error("Booking hold expiry error:", error);
+    }
+}
+
+
+// =========================================
+// EXPORTS
+// =========================================
 
 module.exports = {
-  router,
-  webhook,
-  expireHolds,
-  confirmPayment
+    router,
+    expireHolds
 };

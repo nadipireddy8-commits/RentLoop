@@ -53,13 +53,16 @@ function readItem(b) {
   }
 
   const images = (
-    Array.isArray(b.images)
-      ? b.images
-      : String(b.images || "").split(/[\n,]+/)
+  Array.isArray(b.images)
+    ? b.images
+    : String(b.images || "").split(/[\n,]+/)
+)
+  .map(s => s.trim())
+  .filter(s =>
+    /^https:\/\//i.test(s) ||
+    /^data:image\/(jpeg|jpg|png|webp);base64,/i.test(s)
   )
-    .map((s) => String(s).trim())
-    .filter((s) => /^https:\/\//.test(s))
-    .slice(0, 5);
+  .slice(0, 5);
 
   const d = {
     title,

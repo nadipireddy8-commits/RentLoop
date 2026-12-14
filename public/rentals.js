@@ -1,244 +1,334 @@
-
-// My Rentals: booking history, payment status and reviews
+/* =========================================
+   RENTLOOP - MY RENTALS
+========================================= */
 
 if (!localStorage.getItem("token")) {
-  location.href = "/login.html?next=rentals.html";
+    location.href = "/login.html?next=rentals.html";
 }
 
 const qp = new URLSearchParams(location.search);
 
 if (qp.get("paid")) {
-  $("#ok").style.display = "block";
+    $("#ok").textContent =
+        "Payment verified! Your booking has been confirmed.";
+
+    $("#ok").style.display = "block";
 }
 
 if (qp.get("cod")) {
-  $("#ok").textContent =
-    "✅ Booking requested! We will call you shortly to confirm. Pay cash when you receive the item.";
-  $("#ok").style.display = "block";
+    $("#ok").textContent =
+        "Booking requested! We will contact you shortly. Pay cash when you receive the item.";
+
+    $("#ok").style.display = "block";
 }
 
-// Booking status labels
 const LABEL = {
-  pending: ["Payment pending", "w"],
-  reserved: ["Requested - we will call you", "w"],
-  active: ["Active", "b"],
-  returned: ["Returned - being checked", "w"],
-  closed: ["Completed", "b"],
-  refund_due: ["Refund in progress", "r"],
-  cancelled: ["Cancelled", "r"],
-  expired: ["Payment expired", "r"]
+    pending: ["Awaiting payment verification", "w"],
+    reserved: ["Booking requested", "w"],
+    active: ["Active", "b"],
+    returned: ["Returned - being checked", "w"],
+    closed: ["Completed", ""],
+    refund_due: ["Refund in progress", "r"],
+    cancelled: ["Cancelled", "r"]
 };
 
-// Render individual rental card
-function rentalCard(r) {
-  const [statusText, statusClass] = LABEL[r.status] || [r.status, ""];
-  const p = r.Product || {};
 
-  // Allow reviews only for completed rentals
-  const reviewSection = !r.Review && r.status === "closed"
-    ? `
-      <div class="rental-review">
-        <h4>How was your rental experience?</h4>
+/* =========================================
+   PAYMENT METHOD LABEL
+========================================= */
 
-        <select data-rate="${r.id}" data-p="${p.id}">
-          <option value="">Rate this item</option>
-          ${[5, 4, 3, 2, 1].map(n =>
-            `<option value="${n}">${"★".repeat(n)} (${n}/5)</option>`
-          ).join("")}
-        </select>
+function paymentMethodLabel(r) {
 
-        <input
-          data-c="${r.id}"
-          placeholder="Write a short review (optional)"
-          aria-label="Write a review"
-        >
-
-        <small>Select a rating to submit your review.</small>
-      </div>
-    `
-    : r.Review
-      ? `
-        <div class="rental-existing-review">
-          <span class="stars">${stars(r.Review.rating)}</span>
-          <span class="muted">Your rating</span>
-        </div>
-      `
-      : "";
-
-  return `
-    <article class="box rental-card">
-
-      <div class="rental-card-main">
-
-        <img
-          class="rental-image"
-          src="${esc(img(p))}"
-          alt="${esc(p.title || "Rental item")}"
-        >
-
-        <div class="rental-details">
-
-          <div class="rental-title-row">
-            <h3>${esc(p.title || "Rental item")}</h3>
-            <span class="tag ${statusClass}">${esc(statusText)}</span>
-          </div>
-
-          <p class="rental-booking-id">
-            Booking ID: RL-${esc(r.id)}
-          </p>
-
-          <div class="rental-info-grid">
-
-            <div class="rental-info">
-              <span>Rental duration</span>
-              <strong>
-                ${esc(String(r.units))}
-                ${esc(unitName(r.unitType, r.units))}
-              </strong>
-            </div>
-
-            <div class="rental-info">
-              <span>Start date</span>
-              <strong>${fmtDate(r.startDate)}</strong>
-            </div>
-
-            <div class="rental-info">
-              <span>Return date</span>
-              <strong>${fmtDate(r.endDate)}</strong>
-            </div>
-
-            <div class="rental-info">
-              <span>Payment</span>
-
-              <strong>
-                ${
-                  r.paymentStatus === "paid"
-                    ? "Paid"
-                    : r.paymentMethod === "cod"
-                      ? "Cash on handover"
-                      : "Payment pending"
-                }
-              </strong>
-            </div>
-
-          </div>
-
-          <div class="rental-price-details">
-
-            <div>
-              <span>Rental amount</span>
-              <strong>${money(r.total)}</strong>
-            </div>
-
-            <div>
-              <span>Refundable deposit</span>
-              <strong>${money(r.deposit)}</strong>
-            </div>
-
-          </div>
-
-          ${
-            r.depositRefunded
-              ? `<p class="refund-note">✓ Deposit refunded</p>`
-              : ""
-          }
-
-        </div>
-
-      </div>
-
-      ${reviewSection}
-
-    </article>
-  `;
-}
-
-// Load customer's rentals
-async function load() {
-  const list = $("#list");
-
-  try {
-    const rows = await api("/api/bookings/mine");
-
-    if (!Array.isArray(rows) || rows.length === 0) {
-      list.innerHTML = `
-        <div class="rentals-empty">
-          <div class="empty-icon">🛍️</div>
-
-          <h3>No rentals yet</h3>
-
-          <p>
-            You haven't booked any items.
-            Explore our collection and find something you need.
-          </p>
-
-          <a href="/" class="browse-btn">Explore Items</a>
-        </div>
-      `;
-
-      return;
+    if (r.paymentMethod === "online") {
+        return "UPI QR";
     }
 
-    list.innerHTML = rows.map(rentalCard).join("");
+    if (r.paymentMethod === "cod") {
+        return "Cash on Delivery";
+    }
 
-  } catch (e) {
-
-    list.innerHTML = `
-      <div class="rentals-empty">
-
-        <h3>Unable to load your rentals</h3>
-
-        <p>${esc(e.message)}</p>
-
-        <button class="btn" id="retryRentals">
-          Try Again
-        </button>
-
-      </div>
-    `;
-
-    $("#retryRentals")?.addEventListener("click", load);
-  }
+    return r.paymentMethod || "Not specified";
 }
 
-// Submit a review when the customer selects a rating
+
+/* =========================================
+   PAYMENT STATUS
+========================================= */
+
+function paymentInformation(r) {
+
+    if (r.paymentStatus === "paid") {
+
+        return `
+            <span class="tag b">
+                Payment verified
+            </span>
+        `;
+    }
+
+    if (r.paymentMethod === "online") {
+
+        return `
+            <div style="margin-top:8px">
+
+                <span class="tag w">
+                    UPI verification pending
+                </span>
+
+                ${
+                    r.upiTransactionId
+                        ? `
+                            <div class="muted" style="margin-top:5px">
+                                Transaction ID:
+                                <b>${esc(r.upiTransactionId)}</b>
+                            </div>
+
+                            <div class="muted">
+                                Your payment details have been submitted.
+                                RentLoop will verify the payment manually.
+                            </div>
+                        `
+                        : `
+                            <div class="muted">
+                                UPI transaction ID has not been submitted yet.
+                            </div>
+                        `
+                }
+
+            </div>
+        `;
+    }
+
+    return `
+        <span class="tag w">
+            Cash payment pending
+        </span>
+    `;
+}
+
+
+/* =========================================
+   LOAD BOOKINGS
+========================================= */
+
+async function load() {
+
+    try {
+
+        const rows = await api("/api/bookings/mine");
+
+        $("#list").innerHTML = rows.length
+            ? rows.map((r) => {
+
+                const [txt, cls] =
+                    LABEL[r.status] || [r.status, ""];
+
+                const p = r.Product || r.product || {};
+
+                const review = r.Review || r.review;
+
+                return `
+
+                    <div class="box">
+
+                        <div class="row" style="align-items:center">
+
+                            <img
+                                src="${esc(img(p))}"
+                                alt=""
+                                style="
+                                    max-width:90px;
+                                    border-radius:10px;
+                                    height:70px;
+                                    object-fit:cover;
+                                    flex:none;
+                                "
+                            >
+
+                            <div style="flex:1">
+
+                                <b>${esc(p.title || "Rental item")}</b>
+
+                                <span class="tag ${cls}">
+                                    ${esc(txt)}
+                                </span>
+
+                                <div class="muted">
+
+                                    Booking RL-${r.id}
+                                    · ${r.units}
+                                    ${esc(unitName(r.unitType, r.units))}
+
+                                </div>
+
+                                <div class="muted">
+
+                                    ${fmtDate(r.startDate)}
+                                    →
+                                    Return by
+                                    <b>${fmtDate(r.endDate)}</b>
+
+                                </div>
+
+                                <div class="muted">
+
+                                    Payment method:
+                                    <b>${esc(paymentMethodLabel(r))}</b>
+
+                                </div>
+
+                                <div style="margin-top:6px">
+
+                                    ${paymentInformation(r)}
+
+                                </div>
+
+                                <div class="muted" style="margin-top:8px">
+
+                                    Total:
+                                    <b>${money(r.total)}</b>
+
+                                    <br>
+
+                                    Refundable deposit:
+                                    ${money(r.deposit)}
+
+                                    ${
+                                        r.depositRefunded
+                                            ? " (Refunded)"
+                                            : ""
+                                    }
+
+                                </div>
+
+                            </div>
+
+                        </div>
+
+                        ${
+                            !review &&
+                            ![
+                                "refund_due",
+                                "reserved",
+                                "pending",
+                                "cancelled"
+                            ].includes(r.status)
+                                ? `
+
+                                    <div style="margin-top:12px">
+
+                                        <select
+                                            data-rate="${r.id}"
+                                            data-p="${p.id}"
+                                            style="width:auto"
+                                        >
+
+                                            <option value="">
+                                                Rate this item
+                                            </option>
+
+                                            ${[5, 4, 3, 2, 1].map((n) => `
+                                                <option value="${n}">
+                                                    ${"★".repeat(n)}
+                                                </option>
+                                            `).join("")}
+
+                                        </select>
+
+                                        <input
+                                            data-c="${r.id}"
+                                            placeholder="Write a short review (optional)"
+                                            style="margin-top:6px"
+                                        >
+
+                                    </div>
+
+                                `
+                                : review
+                                    ? `
+                                        <div class="stars" style="margin-top:10px">
+
+                                            ${stars(review.rating)}
+
+                                            <span class="muted">
+                                                Your rating
+                                            </span>
+
+                                        </div>
+                                    `
+                                    : ""
+                        }
+
+                    </div>
+
+                `;
+
+            }).join("")
+
+            : `
+                <div class="empty">
+                    No rentals yet.
+                    <a href="/">Browse items</a>
+                </div>
+            `;
+
+    } catch (e) {
+
+        $("#list").innerHTML = `
+            <div class="empty">
+                ${esc(e.message)}
+            </div>
+        `;
+
+    }
+
+}
+
+
+/* =========================================
+   SUBMIT REVIEW
+========================================= */
+
 document.addEventListener("change", async (e) => {
 
-  const select = e.target.closest("[data-rate]");
+    const select = e.target.closest("[data-rate]");
 
-  if (!select || !select.value) return;
+    if (!select || !select.value) {
+        return;
+    }
 
-  select.disabled = true;
+    try {
 
-  try {
+        await api(
+            `/api/products/${select.dataset.p}/reviews`,
+            {
+                method: "POST",
 
-    const commentInput =
-      $(`[data-c="${select.dataset.rate}"]`);
+                body: {
+                    rentalId: select.dataset.rate,
+                    rating: select.value,
+                    comment: $(
+                        `[data-c="${select.dataset.rate}"]`
+                    ).value
+                }
+            }
+        );
 
-    await api(
-      `/api/products/${select.dataset.p}/reviews`,
-      {
-        method: "POST",
+        toast("Thanks for your review!");
 
-        body: {
-          rentalId: select.dataset.rate,
-          rating: select.value,
-          comment: commentInput ? commentInput.value : ""
-        }
-      }
-    );
+        load();
 
-    toast("Thanks for your review!");
+    } catch (err) {
 
-    await load();
+        toast(err.message);
 
-  } catch (err) {
+    }
 
-    toast(err.message);
-
-    select.disabled = false;
-  }
 });
 
-// Initial load
+
+/* =========================================
+   INITIAL LOAD
+========================================= */
+
 load();

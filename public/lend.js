@@ -1,136 +1,153 @@
-// RentLoop - Rent out your item page
+// RentLoop - Owner Product Submission
 
-// Load contact details from backend configuration.
-async function loadContactDetails() {
-  try {
-    const { contactPhone } = await api("/api/config");
-    const phone = contactPhone || "";
-    const digits = phone.replace(/\D/g, "");
+(async () => {
+  const { contactPhone } = await api("/api/config")
+    .catch(() => ({ contactPhone: "" }));
 
-    $("#ph").textContent = phone;
+  const d = (contactPhone || "").replace(/\D/g, "");
 
-    if (phone) {
-      $("#call").href = "tel:" + phone;
+  $("#ph").textContent = contactPhone || "";
+  $("#call").href = "tel:" + contactPhone;
 
-      const whatsappNumber =
-        digits.length === 10 ? "91" + digits : digits;
+  $("#wa").href =
+    `https://wa.me/${d.length === 10 ? "91" + d : d}` +
+    `?text=${encodeURIComponent("Hi, I want to rent out my product through RentLoop.")}`;
 
-      $("#wa").href =
-        `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(
-          "Hi, I want to rent out my item through RentLoop."
-        )}`;
-
-      $("#call").classList.remove("hide");
-      $("#wa").classList.remove("hide");
-    } else {
-      $("#call").classList.add("hide");
-      $("#wa").classList.add("hide");
-      $("#ph").textContent = "Contact number currently unavailable.";
-    }
-  } catch (error) {
-    $("#ph").textContent = "Contact details could not be loaded.";
+  if (!contactPhone) {
     $("#call").classList.add("hide");
     $("#wa").classList.add("hide");
   }
-}
+})();
 
-// Pre-fill name when the customer is logged in.
-const currentUser = user();
+const u = user();
+if (u) $("#name").value = u.name || "";
 
-if (currentUser) {
-  $("#name").value = currentUser.name || "";
-}
+let uploadedImages = [];
 
-// Basic form validation.
-function validateLeadForm(data) {
-  if (!data.name.trim()) {
-    return "Please enter your name.";
-  }
+function readImages(files) {
+  const m = $("#msg");
 
-  if (!/^[0-9+\-\s()]{10,14}$/.test(data.phone.trim())) {
-    return "Please enter a valid mobile number.";
-  }
+  const selected = Array.from(files);
 
-  const digits = data.phone.replace(/\D/g, "");
-
-  if (digits.length < 10 || digits.length > 13) {
-    return "Mobile number must contain 10 to 13 digits.";
-  }
-
-  if (!data.itemName.trim()) {
-    return "Please enter the item you want to rent out.";
-  }
-
-  if (!data.city.trim()) {
-    return "Please enter your city.";
-  }
-
-  return "";
-}
-
-// Submit callback request.
-$("#f").addEventListener("submit", async (e) => {
-  e.preventDefault();
-
-  const message = $("#msg");
-  const button = $("#go");
-
-  const fields = [
-    "name",
-    "phone",
-    "itemName",
-    "expectedRent",
-    "city",
-    "note"
-  ];
-
-  const data = Object.fromEntries(
-    fields.map((key) => [
-      key,
-      $("#" + key).value.trim()
-    ])
-  );
-
-  const validationError = validateLeadForm(data);
-
-  if (validationError) {
-    message.textContent = validationError;
-    message.className = "msg error";
+  if (uploadedImages.length + selected.length > 5) {
+    m.textContent = "Maximum 5 images allowed.";
+    m.className = "msg error";
     return;
   }
 
-  button.disabled = true;
-  button.textContent = "Sending...";
+  selected.forEach(file => {
+    if (!file.type.startsWith("image/")) return;
 
-  message.textContent = "";
-  message.className = "msg";
-
-  try {
-    await api("/api/leads", {
-      method: "POST",
-      body: data
-    });
-
-    message.textContent =
-      "✅ Thank you! Your request has been submitted. Our team will contact you soon.";
-
-    message.className = "msg success";
-
-    e.target.reset();
-
-    if (currentUser) {
-      $("#name").value = currentUser.name || "";
+    if (file.size > 1.5 * 1024 * 1024) {
+      m.textContent = `${file.name} exceeds 1.5 MB.`;
+      m.className = "msg error";
+      return;
     }
-  } catch (error) {
-    message.textContent =
-      error.message || "Something went wrong. Please try again.";
 
-    message.className = "msg error";
-  } finally {
-    button.disabled = false;
-    button.textContent = "Request callback →";
-  }
+    const reader = new FileReader();
+
+    reader.onload = () => {
+      uploadedImages.push(reader.result);
+      showPreview();
+    };
+
+    reader.readAsDataURL(file);
+  });
+}
+
+$("#cameraFiles").addEventListener("change", e => {
+  readImages(e.target.files);
+  e.target.value = "";
 });
 
-// Initialize contact buttons.
-loadContactDetails();
+$("#fileImages").addEventListener("change", e => {
+  readImages(e.target.files);
+  e.target.value = "";
+});
+
+function showPreview() {
+  $("#preview").innerHTML = uploadedImages.map((src, index) => `
+    <div>
+      <img src="${src}" alt="Product photo">
+      <button type="button" class="btn sm red" data-remove-image="${index}">
+        Remove
+      </button>
+    </div>
+  `).join("");
+}
+
+$("#preview").addEventListener("click", e => {
+  const btn = e.target.closest("[data-remove-image]");
+  if (!btn) return;
+
+  uploadedImages.splice(Number(btn.dataset.removeImage), 1);
+  showPreview();
+});
+
+$("#f").addEventListener("submit", async e => {
+  e.preventDefault();
+
+  const m = $("#msg");
+  const b = $("#go");
+
+  const links = $("#imageLinks").value
+    .split(/\n/)
+    .map(x => x.trim())
+    .filter(Boolean);
+
+  if (uploadedImages.length + links.length > 5) {
+    m.textContent = "Maximum 5 images allowed.";
+    m.className = "msg error";
+    return;
+  }
+
+  if (links.some(x => !/^https:\/\//i.test(x))) {
+    m.textContent = "Image links must start with https://";
+    m.className = "msg error";
+    return;
+  }
+
+  b.disabled = true;
+  b.textContent = "Submitting...";
+
+  try {
+    const body = {
+      name: $("#name").value,
+      phone: $("#phone").value,
+      itemName: $("#itemName").value,
+      category: $("#category").value,
+      description: $("#description").value,
+      actualPrice: $("#actualPrice").value,
+      rentPrice: $("#rentPrice").value,
+      durationUnit: $("#durationUnit").value,
+      deposit: $("#deposit").value,
+      condition: $("#condition").value,
+      city: $("#city").value,
+      area: $("#area").value,
+      note: $("#note").value,
+      images: [...uploadedImages, ...links]
+    };
+
+    await api("/api/leads", {
+      method: "POST",
+      body
+    });
+
+    m.textContent =
+      "✅ Product submitted successfully! Our team will review it.";
+    m.className = "msg success";
+
+    e.target.reset();
+    uploadedImages = [];
+    showPreview();
+
+    if (u) $("#name").value = u.name || "";
+
+  } catch (err) {
+    m.textContent = err.message;
+    m.className = "msg error";
+  }
+
+  b.disabled = false;
+  b.textContent = "Submit Product for Review";
+});
